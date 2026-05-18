@@ -1,0 +1,15 @@
+pip install folium streamlit-folium geopy requests
+ 
+# ─────────────────────────────────────────────────────────────────────────────
+# INSTALL COMMAND (run once):
+#   pip install folium streamlit-folium geopy requests
+pip install python-dotenv
+pip install google-genai
+pip install reportlab Pillow requests streamlit
+#
+# ALL APIs USED ARE 100% FREE — NO API KEYS REQUIRED:
+#   • OpenStreetMap Overpass API  — global hospital/pharmacy/clinic data
+#   • Nominatim (OSM)             — geocoding & reverse geocoding
+#   • Open-Meteo                  — real-time weather worldwide
+#   • OSRM Public API             — driving/walking/cycling routes
+# ───────────────────────────────────────────────────────────────────

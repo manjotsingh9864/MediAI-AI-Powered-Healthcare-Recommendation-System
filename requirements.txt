@@ -1,0 +1,14 @@
+streamlit
+numpy
+pandas
+matplotlib
+plotly
+seaborn
+networkx
+pyvis
+scikit-learn
+fpdf2
+joblib
+google-generativeai
+protobuf
+geopy
