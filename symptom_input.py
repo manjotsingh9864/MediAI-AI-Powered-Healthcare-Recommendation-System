@@ -258,28 +258,18 @@ def render_symptom_input(all_symptoms, base_model, decode_label, training, helpe
             return []
     
     def save_prediction_to_db(user_id, sel_row, predictions, selected_symptoms_with_severity):
-        """
-        Save prediction data with enhanced metadata
-        """
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        filename = f"prediction_{user_id}_{timestamp}.json"
-        filepath = os.path.join(TMP_DIR, filename)
-        
-        data = {
-            "user_id": user_id,
-            "patient": str(sel_row) if sel_row is not None else "Anonymous",
-            "predictions": [{"disease": d, "confidence": float(c)} for d, c in predictions],
-            "symptoms": selected_symptoms_with_severity,
-            "timestamp": datetime.now().isoformat(),
-            "top_prediction": predictions[0][0] if predictions else None,
-            "confidence_score": float(predictions[0][1]) if predictions else 0.0
-        }
-        
         try:
-            os.makedirs(TMP_DIR, exist_ok=True)
-            with open(filepath, "w") as f:
-                json.dump(data, f, indent=2)
-            return True, filepath
+            from database import save_prediction as db_save
+            db_save(
+                user_id=user_id if user_id else "guest",
+                symptoms=selected_symptoms_with_severity,
+                prognosis=predictions[0][0],
+                confidence=float(predictions[0][1]),
+                all_results=predictions,
+                patient_name=str(sel_row) if sel_row else "",
+                risk_level="High" if predictions[0][1] > 0.7 else "Medium" if predictions[0][1] > 0.4 else "Low"
+            )
+            return True, "saved_to_db"
         except Exception as e:
             st.error(f"Failed to save prediction: {e}")
             return False, None

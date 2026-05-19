@@ -12,8 +12,6 @@
 """
 
 import sqlite3
-import hashlib
-import hmac
 import secrets
 import logging
 import os
@@ -38,7 +36,7 @@ logger = logging.getLogger("MediAI.DB")
 # ─────────────────────────────────────────────────────────────────────────────
 BASE_DIR = Path(__file__).parent
 DATA_DIR = BASE_DIR / "data"
-DB_PATH  = str(DATA_DIR / "mediai.db")
+DB_PATH = os.environ.get("MEDIAI_DB_PATH", str(DATA_DIR / "mediai.db"))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 
@@ -187,6 +185,7 @@ def init_db() -> None:
                 lab_reports     TEXT,
                 follow_up_date  TEXT,
                 follow_up_notes TEXT,
+                notes           TEXT,
                 is_critical     INTEGER DEFAULT 0,
                 created_at      TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
                 updated_at      TEXT,
@@ -414,37 +413,33 @@ def _seed_default_users(cursor) -> None:
 # ══════════════════════════════════════════════════════════════════════════════
 #   PASSWORD SECURITY
 # ══════════════════════════════════════════════════════════════════════════════
-_SALT = os.environ.get("MEDIAI_PW_SALT", "MediAI_Industrial_Salt_2024_@#$%^&*()")
+
 
 
 def hash_password(password: str) -> str:
-    """HMAC-SHA256 password hash with application salt."""
-    return hmac.new(
-        _SALT.encode("utf-8"),
+    """bcrypt password hash — strong and salted automatically."""
+    import bcrypt
+    return bcrypt.hashpw(
         password.encode("utf-8"),
-        hashlib.sha256
-    ).hexdigest()
+        bcrypt.gensalt(rounds=12)
+    ).decode("utf-8")
 
 
 def verify_password(plain: str, hashed: str) -> bool:
-    """Constant-time comparison to prevent timing attacks."""
-    return hmac.compare_digest(hash_password(plain), hashed)
-
+    """bcrypt constant-time verification."""
+    import bcrypt
+    try:
+        return bcrypt.checkpw(
+            plain.encode("utf-8"),
+            hashed.encode("utf-8")
+        )
+    except Exception:
+        return False
 
 def validate_password_strength(password: str) -> Tuple[bool, str]:
-    """Returns (is_valid, error_message)."""
-    if len(password) < 8:
-        return False, "Password must be at least 8 characters."
-    if not re.search(r"[A-Z]", password):
-        return False, "Password must contain at least one uppercase letter."
-    if not re.search(r"[a-z]", password):
-        return False, "Password must contain at least one lowercase letter."
-    if not re.search(r"\d", password):
-        return False, "Password must contain at least one digit."
-    if not re.search(r"[!@#$%^&*()_+\-=\[\]{}|;':\",./<>?]", password):
-        return False, "Password must contain at least one special character."
+    if len(password) < 6:
+        return False, "Password must be at least 6 characters."
     return True, ""
-
 
 def validate_email(email: str) -> bool:
     """Basic email format validation."""

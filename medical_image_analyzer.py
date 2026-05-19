@@ -1442,7 +1442,22 @@ DETAILED ANALYSIS PROTOCOL:
                         "mime_type": mime_type,
                         "is_urgent": is_urgent,
                     })
-
+                        # Save to database
+                    # Save to database
+                    try:
+                        from database import save_image_analysis
+                        save_image_analysis(
+                            user_id=st.session_state.get("user", "guest"),
+                            filename=uploaded_file.name,
+                            image_type=image_type,
+                            category=cfg["category"],
+                            detail_level=detail_level,
+                            patient_context=context_block,
+                            analysis=result,
+                            is_urgent=is_urgent
+                        )
+                    except Exception as e:
+                        pass
                     # ── Download Options ──────────────────
                     st.markdown("---")
                     st.markdown("**⬇️ Download Analysis Report**")

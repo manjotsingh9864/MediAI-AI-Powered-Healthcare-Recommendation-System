@@ -1136,25 +1136,15 @@ def render_visualizations(training_df, history, DB_PATH):
                 </div>
             """, unsafe_allow_html=True)
         # Connect to SQLite and check for predictions table existence
-        conn = sqlite3.connect(DB_PATH)
         try:
-            cursor = conn.cursor()
-            cursor.execute("""
-                CREATE TABLE IF NOT EXISTS predictions (
-                    user_id TEXT,
-                    prediction TEXT,
-                    confidence REAL,
-                    timestamp TEXT,
-                    prognosis TEXT
-                )
-            """)
-            conn.commit()
-            # Only proceed if table exists and has data
-            user_df = pd.read_sql_query("SELECT user_id, prognosis FROM predictions", conn)
+            from database import get_predictions
+            preds = get_predictions(limit=1000)
+            if preds:
+                user_df = pd.DataFrame(preds)[["user_id", "prognosis"]]
+            else:
+                user_df = pd.DataFrame(columns=['user_id', 'prognosis'])
         except Exception:
             user_df = pd.DataFrame(columns=['user_id', 'prognosis'])
-        finally:
-            conn.close()
         if not user_df.empty:
             sunburst_df = user_df.groupby(['user_id', 'prognosis']).size().reset_index(name='count')
             fig_sunburst = px.sunburst(

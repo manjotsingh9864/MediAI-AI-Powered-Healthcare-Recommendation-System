@@ -1,4 +1,15 @@
 # from auth import render_login
+# TOP of app.py, replace everything related to login with:
+import streamlit as st
+from auth import render_login, is_logged_in, render_navbar, render_logout_button
+from database import init_db
+
+init_db()
+
+if not is_logged_in():
+    render_login()
+    st.stop()
+
 
 from visualizations import render_visualizations
 def draw_confidence_gauge(confidence, save_path):
@@ -37,8 +48,6 @@ import sqlite3
 from about_us import render_about_us
 from ai_voice_doctor import render_ai_doctor_tab
 from medical_image_analyzer import render_medical_image_analyzer
-
-DB_PATH = os.path.join("data", "history.db")
 os.makedirs("data", exist_ok=True)
 
 # Helper function to convert image to base64
@@ -131,10 +140,6 @@ from utils.common import (
 # Set Streamlit page config
 st.set_page_config(page_title="AI Medical Recommendation System",
                    page_icon="🩺", layout="wide")
-
-# --------- AUTH STATE DEFAULTS ---------
-if "logged_in" not in st.session_state:
-    st.session_state.logged_in = True
 
 # ---------------- AUTH GATE ----------------
 # if not st.session_state.logged_in:
@@ -310,6 +315,7 @@ sidebar_nav_items = [
     {"label": "🏥👨‍⚕️ Find Hospitals & Doctors", "tab_idx": 8, "key": "sidebar_nav_hospital_reco"},
     {"label": "🩺 AI Voice Doctor", "tab_idx": 9, "key": "sidebar_nav_ai_voice"},
     {"label": "🔬 Medical Image Analyzer", "tab_idx": 10, "key": "sidebar_nav_image"},
+    {"label": "🛡️ Admin Panel", "tab_idx": 11, "key": "sidebar_nav_admin"},
     {"label": "📁 My Reports", "tab_idx": 3, "key": "sidebar_nav_reports"},
     {"label": "📜 All Users Data", "tab_idx": 5, "key": "sidebar_nav_allusers"},
     {"label": "ℹ️ About This App", "tab_idx": 6, "key": "sidebar_nav_about"},
@@ -1101,44 +1107,23 @@ if st.session_state["sidebar_selected_tab"] == 1:
 st.markdown("---")
 st.write("Built with ❤️ — enhance further by adding authentication, deployment, and more datasets.")
 
-def init_history_db():
-    conn = sqlite3.connect(DB_PATH)
-    c = conn.cursor()
-    c.execute("""CREATE TABLE IF NOT EXISTS history (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    timestamp TEXT,
-                    username TEXT,
-                    patient_name TEXT,
-                    patient_age INTEGER,
-                    patient_gender TEXT,
-                    prediction TEXT,
-                    confidence REAL
-                )""")
-    conn.commit()
-    conn.close()
-init_history_db()
-
-def save_history_to_db(user, patient_name, patient_age, patient_gender, prediction, confidence):
-    conn = sqlite3.connect(DB_PATH)
-    c = conn.cursor()
-    c.execute("INSERT INTO history (timestamp, username, patient_name, patient_age, patient_gender, prediction, confidence) VALUES (?,?,?,?,?,?,?)",
-              (datetime.now().isoformat(), user, patient_name, patient_age, patient_gender, prediction, confidence))
-    conn.commit()
-    conn.close()
-
 if "history" in st.session_state and st.session_state.history:
     current_len = len(st.session_state.history)
     last_saved_len = st.session_state.get("saved_history_len", 0)
     if current_len > last_saved_len:
-        last_entry = st.session_state.history[-1]
-        save_history_to_db(
-            st.session_state.get("user","anon"),
-            (last_entry["patient"].get("name") if isinstance(last_entry["patient"], dict) else last_entry["patient"]),
-            (last_entry["patient"].get("age") if isinstance(last_entry["patient"], dict) else None),
-            (last_entry["patient"].get("gender") if isinstance(last_entry["patient"], dict) else None),
-            last_entry.get("prediction"),
-            float(last_entry.get("confidence", 0.0))
-        )
+        try:
+            from database import save_prediction
+            last_entry = st.session_state.history[-1]
+            save_prediction(
+                user_id=st.session_state.get("user", "anon"),
+                symptoms=last_entry.get("symptoms", {}),
+                prognosis=last_entry.get("disease", ""),
+                confidence=float(last_entry.get("confidence", 0.0)),
+                all_results=[],
+                patient_name=str(last_entry.get("patient", "")),
+            )
+        except Exception:
+            pass
         st.session_state["saved_history_len"] = current_len
 
 # All Users History Tab (Tab 5)
@@ -1202,6 +1187,9 @@ if st.session_state["sidebar_selected_tab"] == 9:
     render_ai_doctor_tab()
 if st.session_state["sidebar_selected_tab"] == 10:
     render_medical_image_analyzer()
+if st.session_state["sidebar_selected_tab"] == 11:
+    from auth import render_admin_panel
+    render_admin_panel()
 # ----------- OPTIONAL WELCOME HEADER (after login, e.g., near Dashboard or always after auth) -----------
 st.markdown(f"""
 <div style="
@@ -1213,6 +1201,7 @@ st.markdown(f"""
 ">
     <h2 style="margin:0;color:#10B981">
         👋 Welcome, {st.session_state.get("user_name","User")}
+         — {st.session_state.get("role","").title()}
     </h2>
     <p style="margin-top:8px;opacity:0.85">
         You are successfully logged in to MediAI

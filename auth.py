@@ -102,11 +102,7 @@ def _inject_auth_css() -> None:
         position: fixed;
         inset: 0;
         z-index: 0;
-        background:
-            radial-gradient(ellipse 80% 60% at 15% 0%,   rgba(59,130,246,.18) 0%, transparent 65%),
-            radial-gradient(ellipse 60% 80% at 90% 70%,  rgba(139,92,246,.15) 0%, transparent 60%),
-            radial-gradient(ellipse 50% 50% at 50% 110%, rgba(16,185,129,.12) 0%, transparent 60%),
-            #060a12;
+        background: #060a12;
     }
     .auth-grid {
         position: fixed;
@@ -532,7 +528,7 @@ def _render_login_form() -> None:
 #   REGISTER FORM
 # ══════════════════════════════════════════════════════════════════════════════
 def _render_register_form() -> None:
-    with st.form("register_form", clear_on_submit=True):
+    with st.form("register_form", clear_on_submit=False):
         st.markdown(
             "<p style='color:rgba(148,163,184,.7);font-size:.82rem;"
             "margin-bottom:20px;text-align:center'>"
@@ -632,10 +628,32 @@ def render_login() -> None:
     _inject_auth_css()
 
     # Animated background
-    st.markdown(
-        '<div class="auth-bg"></div><div class="auth-grid"></div>',
-        unsafe_allow_html=True
-    )
+        # Load s.png as base64
+    import base64
+    try:
+        with open("s.png", "rb") as f:
+            bg_b64 = base64.b64encode(f.read()).decode()
+        bg_style = f"url('data:image/png;base64,{bg_b64}')"
+    except Exception:
+        bg_style = "none"
+
+    st.markdown(f"""
+    <style>
+    .auth-bg {{
+        position: fixed;
+        inset: 0;
+        z-index: 0;
+        background-image: {bg_style};
+        background-size: cover;
+        background-position: center;
+        background-repeat: no-repeat;
+        filter: brightness(0.35);
+    }}
+    </style>
+    <div class="auth-bg"></div>
+    <div class="auth-grid"></div>
+    """, unsafe_allow_html=True)
+    
 
     # Center the card
     _, center, _ = st.columns([1, 2, 1])

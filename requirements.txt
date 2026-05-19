@@ -10,5 +10,14 @@ scikit-learn
 fpdf2
 joblib
 google-generativeai
+google-genai
 protobuf
 geopy
+bcrypt
+python-dotenv
+requests
+scipy
+Pillow
+folium
+streamlit-folium
+reportlab
