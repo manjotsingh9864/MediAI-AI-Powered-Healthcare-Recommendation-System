@@ -1,0 +1,24 @@
+services:
+  mediai:
+    build: .
+    container_name: mediai-app
+
+    ports:
+      - "8501:8501"
+
+    env_file:
+      - .env
+
+    volumes:
+      - ./data:/app/data
+      - ./temp_uploads:/app/temp_uploads
+      - ./logs:/app/logs
+
+    environment:
+      - MEDIAI_DB_PATH=/app/data/mediai.db
+      - OLLAMA_HOST=http://host.docker.internal:11434
+
+    restart: unless-stopped
+
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
