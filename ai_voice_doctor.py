@@ -28,7 +28,7 @@ import requests
 
 # ── Models catalogue ─────────────────────────────────────────────────────────
 MODELS = [
-    dict(id="llama3.1:8b",  label="LLaMA 3.1 · 8B",   tag="⭐ BEST",     color="#4facfe",
+    dict(id="llama3:latest",  label="LLaMA 3.1 · 8B",   tag="⭐ BEST",     color="#4facfe",
          desc="Fastest + smartest on 16 GB RAM",          ram="~5 GB",  pull="ollama pull llama3.1:8b"),
     dict(id="meditron:7b",  label="Meditron · 7B",      tag="🏥 MEDICAL", color="#34d399",
          desc="Trained on PubMed + medical guidelines",   ram="~5 GB",  pull="ollama pull meditron:7b"),
@@ -54,7 +54,7 @@ def _check_installed(host: str) -> set:
 
 
 def render_ai_doctor_tab(
-    ollama_model: str = "llama3.1:8b",
+    ollama_model: str = "llama3:latest",
     ollama_host:  str = "http://localhost:11434",
 ):
     # ── session state ─────────────────────────────────────────────────────────

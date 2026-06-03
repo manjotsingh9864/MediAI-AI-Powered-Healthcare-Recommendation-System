@@ -2,7 +2,13 @@
 # TOP of app.py, replace everything related to login with:
 import streamlit as st
 from auth import render_login, is_logged_in, render_navbar, render_logout_button
-from database import init_db
+from database import DB_PATH, get_predictions, init_db
+
+st.set_page_config(
+    page_title="AI Medical Recommendation System",
+    page_icon="🩺",
+    layout="wide",
+)
 
 init_db()
 
@@ -44,7 +50,6 @@ import tempfile
 import json
 from datetime import datetime
 import joblib
-import sqlite3
 from about_us import render_about_us
 from ai_voice_doctor import render_ai_doctor_tab
 from medical_image_analyzer import render_medical_image_analyzer
@@ -136,10 +141,6 @@ from utils.common import (
     load_data, load_model, build_symptom_dict, get_label_decoder,
     fetch_recommendations, topk_predictions
 )
-
-# Set Streamlit page config
-st.set_page_config(page_title="AI Medical Recommendation System",
-                   page_icon="🩺", layout="wide")
 
 # ---------------- AUTH GATE ----------------
 # if not st.session_state.logged_in:
@@ -398,41 +399,114 @@ st.sidebar.markdown("---")
 st.sidebar.info("**Disclaimer:** Educational use only — not medical advice.")
 
 cache_decorator = getattr(st, "cache_resource", getattr(st, "cache", lambda f: f))
+
 @cache_decorator
 def train_helper_models(training_df):
     helpers = {}
+
+    # First try loading REAL trained models from models folder
+    model_paths = {
+        'rf': 'models/rf.pkl',
+        'lr': 'models/lr.pkl',
+        'dt': 'models/dt.pkl',
+        'nb': 'models/nb.pkl',
+        'knn': 'models/knn.pkl',
+        'xgb': 'models/xgb.pkl'
+    }
+
+    for key, path in model_paths.items():
+        try:
+            if os.path.exists(path):
+                helpers[key] = joblib.load(path)
+        except Exception:
+            pass
+
+    # If models already loaded successfully, return them
+    if len(helpers) >= 4:
+        return helpers
+
+    # Fallback training if some models missing
     if training_df is None or training_df.empty or not SKLEARN_OK:
         return helpers
+
     X = training_df.iloc[:, :-1].values
     y = training_df.iloc[:, -1].values
+
     try:
-        X_train, X_val, y_train, y_val = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
+        X_train, X_val, y_train, y_val = train_test_split(
+            X, y,
+            test_size=0.2,
+            random_state=42,
+            stratify=y
+        )
     except Exception:
         X_train, y_train = X, y
         X_val, y_val = X, y
-    try:
-        rf = RandomForestClassifier(n_estimators=100, random_state=42, n_jobs=1)
-        rf.fit(X_train, y_train)
+
+    # Random Forest
+    if 'rf' not in helpers:
         try:
-            rf_cal = CalibratedClassifierCV(rf, cv='prefit')
-            rf_cal.fit(X_val, y_val)
-            helpers['rf'] = rf_cal
-        except Exception:
+            rf = RandomForestClassifier(
+                n_estimators=150,
+                random_state=42,
+                n_jobs=1
+            )
+            rf.fit(X_train, y_train)
             helpers['rf'] = rf
-    except Exception:
-        pass
-    try:
-        lr = LogisticRegression(max_iter=500)
-        lr.fit(X_train, y_train)
-        try:
-            lr_cal = CalibratedClassifierCV(lr, cv='prefit')
-            lr_cal.fit(X_val, y_val)
-            helpers['lr'] = lr_cal
         except Exception:
+            pass
+
+    # Logistic Regression
+    if 'lr' not in helpers:
+        try:
+            lr = LogisticRegression(max_iter=600)
+            lr.fit(X_train, y_train)
             helpers['lr'] = lr
-    except Exception:
-        pass
+        except Exception:
+            pass
+
+    # Decision Tree
+    if 'dt' not in helpers:
+        try:
+            from sklearn.tree import DecisionTreeClassifier
+            dt = DecisionTreeClassifier(random_state=42)
+            dt.fit(X_train, y_train)
+            helpers['dt'] = dt
+        except Exception:
+            pass
+
+    # Naive Bayes
+    if 'nb' not in helpers:
+        try:
+            from sklearn.naive_bayes import MultinomialNB
+            nb = MultinomialNB()
+            nb.fit(X_train, y_train)
+            helpers['nb'] = nb
+        except Exception:
+            pass
+
+    # KNN
+    if 'knn' not in helpers:
+        try:
+            from sklearn.neighbors import KNeighborsClassifier
+            knn = KNeighborsClassifier(n_neighbors=5)
+            knn.fit(X_train, y_train)
+            helpers['knn'] = knn
+        except Exception:
+            pass
+
+    # Gradient Boosting / XGBoost style
+    if 'xgb' not in helpers:
+        try:
+            from sklearn.ensemble import GradientBoostingClassifier
+            xgb = GradientBoostingClassifier(random_state=42)
+            xgb.fit(X_train, y_train)
+            helpers['xgb'] = xgb
+        except Exception:
+            pass
+
     return helpers
+
 helpers = train_helper_models(training)
 
 ## Remove tabs, use sidebar_selected_tab only.
@@ -977,132 +1051,6 @@ if st.session_state["sidebar_selected_tab"] == 5:
 if st.session_state["sidebar_selected_tab"] == 6:
     render_about_us()
 
-# Disease Explorer Tab (Tab 1)
-if st.session_state["sidebar_selected_tab"] == 1:
-    st.header("Disease Explorer")
-    diseases_available = sorted(description["Disease"].dropna().unique()) if not description.empty else []
-    disease_pick = st.selectbox("Choose disease to inspect", options=diseases_available, key="disease_pick_selectbox_secondary")
-    if disease_pick:
-        desc, pre, meds, diet, wrk = fetch_recommendations(disease_pick, description, precautions, medications, diets, workout)
-        st.subheader(disease_pick)
-        st.write(desc if desc else "No description.")
-        col1, col2, col3 = st.columns(3)
-        with col1:
-            st.markdown("### 🛡️ Precautions")
-            if pre:
-                for p in pre: st.write("-", p)
-            else: st.caption("None")
-        with col2:
-            st.markdown("### 💊 Medications")
-            if meds:
-                for m in meds: st.write("•", m)
-            else: st.caption("None")
-        with col3:
-            st.markdown("### 🥗 Diet")
-            if diet:
-                for d in diet: st.write("•", d)
-            else: st.caption("None")
-        st.markdown("### 🏃 Workouts")
-        if wrk:
-            for w in wrk: st.write("•", w)
-        else: st.caption("None")
-
-    # Comparison mode
-    st.markdown("---")
-    st.subheader("Compare two diseases")
-    comp1 = st.selectbox("Disease A", options=diseases_available, key="disease_compare_a_secondary")
-    comp2 = st.selectbox("Disease B", options=diseases_available, key="disease_compare_b_secondary")
-    if st.button("Compare", key="compare_disease_button_secondary"):
-        d1 = fetch_recommendations(comp1, description, precautions, medications, diets, workout)
-        d2 = fetch_recommendations(comp2, description, precautions, medications, diets, workout)
-
-        categories = ["Precautions", "Medications", "Diet", "Workouts"]
-        items1 = [d1[1] or [], d1[2] or [], d1[3] or [], d1[4] or []]
-        items2 = [d2[1] or [], d2[2] or [], d2[3] or [], d2[4] or []]
-
-        # Side-by-side display
-        colA, colB = st.columns(2)
-        with colA:
-            st.write(f"### {comp1}")
-            st.write(d1[0] or "No description")
-            for cat, itms in zip(categories, items1):
-                st.markdown(f"**{cat}**")
-                if itms:
-                    for i in itms:
-                        st.write("-", i)
-        with colB:
-            st.write(f"### {comp2}")
-            st.write(d2[0] or "No description")
-            for cat, itms in zip(categories, items2):
-                st.markdown(f"**{cat}**")
-                if itms:
-                    for i in itms:
-                        st.write("-", i)
-
-        # ✅ PERFECT grouped bar chart for comparing two diseases
-        counts1 = [len(itms) for itms in items1]
-        counts2 = [len(itms) for itms in items2]
-
-        categories = ["Precautions", "Medications", "Diet", "Workouts"]
-        x = np.arange(len(categories))
-        width = 0.36
-
-        fig, ax = plt.subplots(figsize=(7.5, 4.8))
-
-        bars1 = ax.bar(
-            x - width/2, counts1, width,
-            label=comp1, color="#10B981"
-        )
-        bars2 = ax.bar(
-            x + width/2, counts2, width,
-            label=comp2, color="#3B82F6"
-        )
-
-        # Axis & title
-        ax.set_ylabel("Number of Recommendations", fontsize=11)
-        ax.set_xlabel("Categories", fontsize=11)
-        ax.set_title("Recommendation Richness Comparison", fontsize=14, weight="bold")
-        ax.set_xticks(x)
-        ax.set_xticklabels(categories, fontsize=11)
-
-        # Grid (clean & professional)
-        ax.grid(axis="y", linestyle="--", alpha=0.4)
-        ax.set_axisbelow(True)
-
-        # Value labels on top of bars
-        def add_values(bars):
-            for bar in bars:
-                h = bar.get_height()
-                if h > 0:
-                    ax.text(
-                        bar.get_x() + bar.get_width()/2,
-                        h + 0.05,
-                        str(int(h)),
-                        ha="center",
-                        va="bottom",
-                        fontsize=10,
-                        weight="bold"
-                    )
-
-        add_values(bars1)
-        add_values(bars2)
-
-        # Legend
-        ax.legend(frameon=False, fontsize=10)
-
-        plt.tight_layout(pad=1.6)
-        st.pyplot(fig)
-
-        # Highlight common vs unique items per category
-        for cat, it1, it2 in zip(categories, items1, items2):
-            common = set(it1).intersection(it2)
-            unique1 = set(it1) - common
-            unique2 = set(it2) - common
-            st.markdown(f"### {cat} Comparison")
-            st.write("**Common:**", list(common) if common else "None")
-            st.write(f"**Unique to {comp1}:**", list(unique1) if unique1 else "None")
-            st.write(f"**Unique to {comp2}:**", list(unique2) if unique2 else "None")
-
 # Footer
 st.markdown("---")
 st.write("Built with ❤️ — enhance further by adding authentication, deployment, and more datasets.")
@@ -1137,28 +1085,20 @@ if st.session_state["sidebar_selected_tab"] == 5:
         disease_f = st.text_input("Filter by disease contains", key="all_users_filter_disease")
     with colf3:
         days = st.number_input("Last N days (0 = all)", min_value=0, max_value=3650, value=0, key="all_users_filter_days")
-    # Build query
-    conn = sqlite3.connect(DB_PATH)
-    q = "SELECT * FROM history"
-    clauses = []
-    params = []
+
+    predictions = get_predictions(
+        limit=10000,
+        disease_filter=disease_f.strip() or None,
+        days=int(days) if days and days > 0 else None,
+    )
     if user_f:
-        clauses.append("username LIKE ?")
-        params.append(f"%{user_f}%")
-    if disease_f:
-        clauses.append("prediction LIKE ?")
-        params.append(f"%{disease_f}%")
-    if days and days > 0:
-        since = (datetime.now() - pd.to_timedelta(days, unit="D")).isoformat()
-        clauses.append("timestamp >= ?")
-        params.append(since)
-    if clauses:
-        q += " WHERE " + " AND ".join(clauses)
-    q += " ORDER BY timestamp DESC"
-    try:
-        df_db_hist = pd.read_sql_query(q, conn, params=params)
-    finally:
-        conn.close()
+        user_filter = user_f.strip().lower()
+        predictions = [
+            row for row in predictions
+            if user_filter in str(row.get("user_id", "")).lower()
+        ]
+    df_db_hist = pd.DataFrame(predictions)
+
     if not df_db_hist.empty:
         st.dataframe(df_db_hist)
         csv_bytes = df_db_hist.to_csv(index=False).encode("utf-8")

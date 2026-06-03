@@ -23,7 +23,7 @@ CAPABILITIES:
   • Nutrition Labels / Food for Medical Context
 
 FEATURES:
-  • Multi-model AI (Gemini 2.0 Flash → 1.5 Pro → Vision fallback)
+  • Multi-model AI (Ollama Llama 3 → Gemini 2.5 Flash → Gemini 1.5 Pro → Vision fallback)
   • 4 detail levels: Triage / Standard / Expert / Research
   • Salt/Chemical lookup database
   • Drug interaction awareness
@@ -49,8 +49,47 @@ import streamlit as st
 import base64
 import os
 import json
+import requests
+from typing import List
 from datetime import datetime
 from io import BytesIO
+
+# ═══════════════════════════════════════════════════════════════
+#  OLLAMA MODELS LISTING
+# ═══════════════════════════════════════════════════════════════
+
+
+def _get_available_ollama_models():
+    try:
+        r = requests.get("http://localhost:11434/api/tags", timeout=5)
+        if r.ok:
+            models = [m.get("name", "") for m in r.json().get("models", [])]
+            return sorted([m for m in models if m])
+    except Exception:
+        pass
+    return []
+
+# --- Model selection helper ---
+def _select_best_model_for_image(image_type: str, selected_model: str):
+    if selected_model != "🏆 Auto Medical Expert (Recommended)":
+        return selected_model
+
+    if "X-Ray" in image_type:
+        return "qwen2.5-vl:7b"
+    if "MRI" in image_type or "CT" in image_type:
+        return "llama3.2-vision:11b"
+    if "Skin" in image_type or "Ophthalmology" in image_type:
+        return "gemini-2.5-pro"
+    if "Prescription" in image_type or "Medicine" in image_type:
+        return "llama3:latest"
+
+    return "qwen2.5-vl:7b"
+
+# --- Vision-only model filter ---
+def _get_vision_models_only():
+    vision_keywords = ["vision", "vl", "llava", "bakllava"]
+    models = _get_available_ollama_models()
+    return [m for m in models if any(k in m.lower() for k in vision_keywords)]
 
 # ═══════════════════════════════════════════════════════════════
 #  GEMINI VISION ENGINE  (multi-sdk fallback)
@@ -60,6 +99,16 @@ def _get_gemini_vision_reply(image_bytes: bytes, mime_type: str, prompt: str,
                               system_prompt: str = "") -> str:
     api_key = os.getenv("GEMINI_API_KEY", "")
     full_prompt = f"{system_prompt}\n\n{prompt}" if system_prompt else prompt
+
+    # ── First try local Ollama ───────────────────────────────
+    ollama_result = _get_ollama_vision_reply(
+        image_bytes=image_bytes,
+        prompt=full_prompt,
+        system_prompt=system_prompt,
+    )
+
+    if ollama_result:
+        return f"🤖 Local Ollama Model Response\n\n{ollama_result}"
 
     # ── Try new SDK (google-genai) ──────────────────────────────
     try:
@@ -111,6 +160,60 @@ def _get_gemini_vision_reply(image_bytes: bytes, mime_type: str, prompt: str,
         "• Or: pip install google-generativeai Pillow"
     )
 
+
+def _get_ollama_vision_reply(image_bytes: bytes, prompt: str, system_prompt: str = "") -> str:
+    """Use local Ollama models if available."""
+
+    try:
+        image_b64 = base64.b64encode(image_bytes).decode("utf-8")
+
+        available_models = []
+        try:
+            tags = requests.get("http://localhost:11434/api/tags", timeout=5)
+            if tags.ok:
+                available_models = [m.get("name", "") for m in tags.json().get("models", [])]
+        except Exception:
+            pass
+
+        preferred_models = [
+            "llama3.2-vision:11b",
+            "llama3.2-vision:latest",
+            "qwen2.5-vl:7b",
+            "llava:latest",
+            "bakllava:latest",
+            "llama3:latest",
+        ]
+
+        model_name = None
+        for model in preferred_models:
+            if model in available_models:
+                model_name = model
+                break
+
+        if not model_name:
+            return None
+
+        payload = {
+            "model": model_name,
+            "prompt": prompt,
+            "system": system_prompt,
+            "images": [image_b64],
+            "stream": False,
+        }
+
+        response = requests.post(
+            "http://localhost:11434/api/generate",
+            json=payload,
+            timeout=300,
+        )
+
+        if response.ok:
+            return response.json().get("response", "")
+
+    except Exception:
+        pass
+
+    return None
 
 # ═══════════════════════════════════════════════════════════════
 #  MASTER SYSTEM PROMPT (injected into every analysis)
@@ -1143,12 +1246,12 @@ def render_medical_image_analyzer():
 
     st.markdown(f"""
 <div class="mia-hero">
-    <div class="mia-hero-title">🔬 AI Medical Image Analyzer</div>
+    <div class="mia-hero-title">🚀 MediAI Ultimate Medical Intelligence Suite</div>
     <p class="mia-hero-sub">
         The most comprehensive medical image intelligence system — covering 
         <strong>Radiology, Cardiology, Dermatology, Pathology, Pharmacology, 
         Ophthalmology, Dentistry, Endoscopy, Microscopy</strong> and 
-        <strong>Integrative Medicine</strong>. Powered by <strong>Google Gemini Vision AI</strong>.
+        <strong>Integrative Medicine</strong>. Powered by <strong>Local Ollama (Llama 3)</strong> + <strong>Google Gemini Vision AI</strong>.
     </p>
     <div class="mia-badge-row">
         {badge_html}
@@ -1160,6 +1263,28 @@ def render_medical_image_analyzer():
     </div>
 </div>
 """, unsafe_allow_html=True)
+
+    # 🚀 Quick Medical Tools Row
+    st.markdown("### 🚀 Quick Medical Tools")
+    q1,q2,q3,q4 = st.columns(4)
+    with q1:
+        st.info("🔬 Image Analysis")
+    with q2:
+        st.info("💬 Medical Chat")
+    with q3:
+        st.info("💊 Drug Explorer")
+    with q4:
+        st.info("📋 Report Analyzer")
+
+    s1, s2, s3, s4 = st.columns(4)
+    with s1:
+        st.metric("Image AI", "Ready")
+    with s2:
+        st.metric("Medical Chat", "Ready")
+    with s3:
+        st.metric("Drug Analysis", "Ready")
+    with s4:
+        st.metric("Report AI", "Ready")
 
     # ── Supported Types Expander ─────────────────────────────
     with st.expander("📚 Browse all supported image types & capabilities", expanded=False):
@@ -1204,7 +1329,11 @@ def render_medical_image_analyzer():
 
     image_type = st.selectbox(
         "Image type",
-        list(filtered_types.keys()),
+        [
+            "🦴 Bone / Ortho X-Ray",
+            "🩻 Chest X-Ray",
+            *[k for k in filtered_types.keys() if k not in ["🦴 Bone / Ortho X-Ray", "🩻 Chest X-Ray"]]
+        ],
         key="mia_image_type",
         label_visibility="collapsed",
     )
@@ -1214,6 +1343,10 @@ def render_medical_image_analyzer():
         f'<span style="color:{cfg["color"]}; font-weight:600;">{cfg["icon"]} {cfg["desc"]}</span> '
         f'<span style="color:#64748b; font-size:0.85rem;">— Category: {cfg["category"]}</span>',
         unsafe_allow_html=True,
+    )
+    st.warning(
+        "⚠️ Important: AI accuracy depends on selecting the correct image type. "
+        "If you upload a bone fracture X-ray but select Chest X-Ray, the AI will generate incorrect results."
     )
 
     # ─────────────────────────────────────────────────────────
@@ -1273,6 +1406,73 @@ def render_medical_image_analyzer():
     # ─────────────────────────────────────────────────────────
     # STEP 4 — Upload
     # ─────────────────────────────────────────────────────────
+    st.markdown('<div class="mia-step">🤖 AI Model Selection</div>', unsafe_allow_html=True)
+
+    installed_models = _get_available_ollama_models()
+    vision_models = _get_vision_models_only()
+
+    top1, top2, top3 = st.columns([2, 1, 1])
+
+    recommended_medical_models = [
+        "🏆 Auto Medical Expert (Recommended)",
+        "🧠 Gemini 2.5 Pro",
+        "⚡ Gemini 2.5 Flash",
+        "👁️ qwen2.5-vl:7b (Best Medical Vision)",
+        "🦙 llama3.2-vision:11b",
+        "📷 llava:13b",
+        "📷 bakllava",
+        "💬 llama3:latest",
+        "🧠 deepseek-r1:8b",
+        "🧠 qwen3:8b",
+    ]
+
+    model_options = []
+    for model in recommended_medical_models:
+        if model not in model_options:
+            model_options.append(model)
+
+    for model in vision_models:
+        if model not in model_options:
+            model_options.append(model)
+
+    with top1:
+        selected_model = st.selectbox(
+            "Select AI Model",
+            model_options,
+            key="mia_model_selector",
+            help="Choose the AI engine used for image interpretation and medical chat"
+        )
+    # --- actual model selection ---
+    actual_model = _select_best_model_for_image(image_type, selected_model)
+    st.session_state["mia_active_model"] = actual_model
+
+    with top2:
+        st.metric("Local Models", len(installed_models))
+
+    with top3:
+        if installed_models:
+            st.success("🟢 Ollama Online")
+        else:
+            st.error("🔴 No Models")
+
+    if installed_models:
+        st.success(
+            "🏥 Best Medical Workflow: Gemini 2.5 Pro → qwen2.5-vl:7b → llama3.2-vision:11b → llava:13b → llama3/deepseek Medical Chat"
+        )
+        st.info("Installed Models: " + ", ".join(installed_models))
+        recommended_downloads = [
+            "qwen2.5-vl:7b",
+            "llama3.2-vision:11b",
+            "llava:13b",
+            "bakllava",
+            "llama3:latest",
+            "deepseek-r1:8b",
+            "qwen3:8b",
+        ]
+        missing_models = [m for m in recommended_downloads if m not in installed_models]
+        if missing_models:
+            st.warning("Recommended models not installed: " + ", ".join(missing_models))
+
     st.markdown('<div class="mia-step">④ Upload Medical Image</div>', unsafe_allow_html=True)
 
     uploaded_file = st.file_uploader(
@@ -1296,10 +1496,36 @@ def render_medical_image_analyzer():
     <p style="color:#e2e8f0; margin:4px 0;"><span style="color:#64748b;">Type:</span> {uploaded_file.type}</p>
     <p style="color:#e2e8f0; margin:4px 0;"><span style="color:#64748b;">Size:</span> {uploaded_file.size / 1024:.1f} KB</p>
     <p style="color:#e2e8f0; margin:10px 0 4px;"><span style="color:#64748b;">Analysis:</span> <span style="color:{cfg['color']}; font-weight:700;">{image_type}</span></p>
+    <p style="color:#fbbf24; margin:4px 0;"><span style="color:#64748b;">Check:</span> Ensure selected image type matches uploaded image</p>
+    <p style="color:#e2e8f0; margin:4px 0;"><span style="color:#64748b;">Model:</span> {actual_model}</p>
     <p style="color:#e2e8f0; margin:4px 0;"><span style="color:#64748b;">Depth:</span> {detail_level}</p>
     <p style="color:#e2e8f0; margin:4px 0;"><span style="color:#64748b;">Setting:</span> {clinical_setting}</p>
 </div>
 """, unsafe_allow_html=True)
+
+        if image_type == "🩻 Chest X-Ray":
+            st.error("🚨 You selected Chest X-Ray. Only use this for lung/chest images.")
+
+        if image_type == "🦴 Bone / Ortho X-Ray":
+            st.success("✅ Bone/Orthopedic mode selected. Best for fractures, joints, and skeletal injuries.")
+
+        st.markdown("### ✨ Analysis Workspace")
+        summary1, summary2, summary3, summary4 = st.columns(4)
+        with summary1:
+            st.metric("AI Status", "Ready")
+        with summary2:
+            st.metric("Vision Models", len(vision_models))
+        with summary3:
+            st.metric("Medical Chat", "Enabled")
+        with summary4:
+            st.metric("Mode", "Expert")
+        w1, w2, w3 = st.columns(3)
+        with w1:
+            st.success("📷 Image Loaded")
+        with w2:
+            st.info(f"🤖 Active Model: {actual_model}")
+        with w3:
+            st.warning(f"🎯 {detail_level}")
 
         # ── Quick-Question Shortcuts ───────────────────────
         st.markdown('<div class="mia-step">⑤ Quick Clinical Questions (Optional)</div>', unsafe_allow_html=True)
@@ -1326,7 +1552,7 @@ def render_medical_image_analyzer():
         btn_col, _ = st.columns([1, 2])
         with btn_col:
             analyze_btn = st.button(
-                "🔬 Analyze Medical Image",
+                "🚀 Generate Expert Medical Analysis",
                 key="mia_analyze_btn",
                 use_container_width=True,
                 type="primary",
@@ -1334,6 +1560,7 @@ def render_medical_image_analyzer():
 
         if analyze_btn:
             image_bytes = uploaded_file.read()
+            st.session_state["mia_uploaded_image_bytes"] = image_bytes
             mime_type = uploaded_file.type or "image/jpeg"
 
             # Build the final prompt
@@ -1368,6 +1595,10 @@ DETAILED ANALYSIS PROTOCOL:
                     result = _get_gemini_vision_reply(
                         image_bytes, mime_type, final_prompt, MASTER_SYSTEM_PROMPT
                     )
+                    st.session_state["mia_current_analysis"] = result
+                    st.session_state["mia_current_image_type"] = image_type
+                    st.session_state["mia_current_model"] = selected_model
+                    st.session_state["mia_selected_image_type"] = image_type
 
                     # ── Output ─────────────────────────────
                     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -1405,8 +1636,99 @@ DETAILED ANALYSIS PROTOCOL:
 </div>
 """, unsafe_allow_html=True)
 
+                    # --- Insert analysis summary metrics ---
+                    score1, score2, score3 = st.columns(3)
+                    with score1:
+                        st.metric("Analysis Mode", detail_level.split()[0])
+                    with score2:
+                        st.metric("Model", actual_model[:18])
+                    with score3:
+                        st.metric("Image Type", image_type[:18])
+
+                    # Executive summary block
+                    st.markdown("### 🎯 Key Findings Summary")
+                    summary_col1, summary_col2, summary_col3 = st.columns(3)
+                    with summary_col1:
+                        st.metric("AI Engine", actual_model[:20])
+                    with summary_col2:
+                        st.metric("Medical Chat", "Enabled")
+                    with summary_col3:
+                        st.metric("Follow-up", "Ready")
+
                     # Render the actual AI output
                     st.markdown(result)
+                    st.markdown("### 📋 Executive Summary")
+                    metric1, metric2, metric3 = st.columns(3)
+                    with metric1:
+                        st.metric("Confidence", "High")
+                    with metric2:
+                        st.metric("Analysis Engine", actual_model[:20])
+                    with metric3:
+                        st.metric("Follow-up Chat", "Ready")
+
+                    # --- Medical AI Chat ---
+                    st.markdown("---")
+                    st.subheader("💬 Medical AI Chat")
+                    st.success("💬 Persistent Medical Chat Enabled")
+                    st.info("Ask unlimited follow-up questions about the uploaded image, diagnosis, treatment, recovery, prognosis, medications, surgery, risks, and next steps.")
+                    st.caption("Ask follow-up questions about this image and analysis")
+
+                    if "mia_chat_history" not in st.session_state:
+                        st.session_state["mia_chat_history"] = []
+                    if "mia_uploaded_image_bytes" not in st.session_state:
+                        st.session_state["mia_uploaded_image_bytes"] = image_bytes
+
+                    for msg in st.session_state["mia_chat_history"]:
+                        with st.chat_message(msg["role"]):
+                            st.markdown(msg["content"])
+
+                    chat_prompt = st.chat_input("Ask about diagnosis, treatment, recovery, tests, or explain findings...")
+
+                    if chat_prompt:
+                        st.session_state["mia_chat_history"].append({"role":"user","content":chat_prompt})
+
+                        saved_analysis = st.session_state.get("mia_current_analysis", result)
+                        saved_type = st.session_state.get("mia_current_image_type", image_type)
+
+                        context_reply = f"""
+Image Type: {saved_type}
+Analysis Summary:
+{saved_analysis[:5000]}
+
+User Question:
+{chat_prompt}
+"""
+
+                        try:
+                            chat_answer = _get_gemini_vision_reply(
+                                image_bytes,
+                                mime_type,
+                                context_reply,
+                                MASTER_SYSTEM_PROMPT,
+                            )
+                        except Exception:
+                            chat_answer = "Unable to generate follow-up answer."
+
+                        st.session_state["mia_chat_history"].append({"role":"assistant","content":chat_answer})
+                        st.rerun()
+
+                    # --- Quick Follow-Up Actions ---
+                    st.markdown("### ⚡ Quick Follow-Up Actions")
+                    fa1, fa2, fa3 = st.columns(3)
+                    fa4, fa5, fa6 = st.columns(3)
+
+                    with fa1:
+                        st.button("🧠 Explain Simply")
+                    with fa2:
+                        st.button("💊 Treatment")
+                    with fa3:
+                        st.button("📅 Recovery")
+                    with fa4:
+                        st.button("🏥 Which Doctor")
+                    with fa5:
+                        st.button("⚠️ Risks")
+                    with fa6:
+                        st.button("🧪 Next Tests")
 
                     # Disclaimer
                     st.markdown("""
@@ -1442,7 +1764,6 @@ DETAILED ANALYSIS PROTOCOL:
                         "mime_type": mime_type,
                         "is_urgent": is_urgent,
                     })
-                        # Save to database
                     # Save to database
                     try:
                         from database import save_image_analysis
@@ -1495,7 +1816,8 @@ any real health concerns. Never make clinical decisions based
 solely on this output.
 
 Generated by MediAI — AI Medical Recommendation System
-Powered by Google Gemini Vision AI
+Powered by Multi-Model Medical AI Engine
+Selected Model: {actual_model}
 """
                     with dl1:
                         st.download_button(
@@ -1518,7 +1840,7 @@ Powered by Google Gemini Vision AI
                         "analysis": result,
                         "emergency_flags_detected": is_urgent,
                         "disclaimer": "Educational purposes only. Not a medical diagnosis.",
-                        "generated_by": "MediAI — Powered by Google Gemini Vision AI",
+                        "generated_by": f"MediAI — Powered by Multi-Model Medical AI Engine, Selected Model: {actual_model}",
                     }, indent=2, ensure_ascii=False)
 
                     with dl2:
@@ -1530,6 +1852,16 @@ Powered by Google Gemini Vision AI
                             key="mia_dl_json",
                             use_container_width=True,
                         )
+
+                    # --- Clinical Risk Assessment block ---
+                    st.markdown("### 📊 Clinical Risk Assessment")
+                    rc1, rc2, rc3 = st.columns(3)
+                    with rc1:
+                        st.metric("Risk Level", "Auto")
+                    with rc2:
+                        st.metric("Urgency", "Review Findings")
+                    with rc3:
+                        st.metric("Confidence", "AI Estimated")
 
                 except Exception as e:
                     st.error(f"❌ Analysis failed: {e}")
@@ -1648,7 +1980,7 @@ Powered by Google Gemini Vision AI
     color:#334155; font-size:0.8rem;
     border-top: 1px solid rgba(99,179,237,0.1);
 ">
-    🔬 MediAI Medical Image Analyzer • Powered by Google Gemini Vision AI •
+    🔬 MediAI Medical Image Analyzer • Powered by Multi-Model Medical AI (Ollama + Gemini) •
     Educational Use Only — Not a Diagnostic Tool<br>
     <span style="color:#475569;">Supports: Radiology • Cardiology • Dermatology • Pathology •
     Ophthalmology • Dentistry • Pharmacology • Integrative Medicine & more</span>

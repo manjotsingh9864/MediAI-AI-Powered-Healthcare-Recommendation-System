@@ -598,9 +598,14 @@ def parse_open_status(opening_hours: str) -> str:
 # GEMINI AI HELPER
 # ─────────────────────────────────────────────────────────────────────────────
 def call_gemini(messages: list, system: str = "", model: str = "gemini-1.5-flash") -> str:
-    api_key = os.environ.get("GEMINI_API_KEY", "")
+    api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or ""
     if not api_key:
-        return "⚠️ Set GEMINI_API_KEY in your .env to enable AI features."
+        try:
+            api_key = st.secrets.get("GEMINI_API_KEY") or st.secrets.get("GOOGLE_API_KEY") or ""
+        except Exception:
+            api_key = ""
+    if not api_key:
+        return "Set GEMINI_API_KEY in your .env or .streamlit/secrets.toml to enable AI features."
     try:
         import google.generativeai as genai
         genai.configure(api_key=api_key)

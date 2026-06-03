@@ -1,1353 +1,1460 @@
-def clean_dict(data_dict):
-    """
-    Remove NULL / None / empty values from dictionary lists
-    """
-    cleaned = {}
-    for key, values in data_dict.items():
-        if isinstance(values, list):
-            cleaned[key] = [v for v in values if v not in (None, "NULL", "", "None")]
-        else:
-            cleaned[key] = values
-    return cleaned
+"""
+╔══════════════════════════════════════════════════════════════════════════════╗
+║         DISEASE INTELLIGENCE NEXUS — PURE AI EDITION v4.0                  ║
+║         100% Ollama-Powered · Zero Static Data · All AI Responses          ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+"""
+
 import streamlit as st
-import pandas as pd
 import plotly.graph_objects as go
-from datetime import datetime
+import requests
 import json
+import re
 
-def render_disease_explorer(description, precautions, medications, diets, workout):
-    """
-    Premium Disease Explorer & Intelligent Comparison System
-    """
-    
-    # ========== PREMIUM CSS STYLING ==========
+# ─────────────────────────────────────────────────────────────────────────────
+#  OLLAMA CONFIG
+# ─────────────────────────────────────────────────────────────────────────────
 
-    # Manually define disease_list for use throughout the function
-    disease_list = sorted(description.keys())
-    # ✅ GLOBAL DATA CLEANING (removes NULL everywhere once)
-    precautions = clean_dict(precautions)
-    medications = clean_dict(medications)
-    diets = clean_dict(diets)
-    workout = clean_dict(workout)
-    st.markdown("""
-        <style>
-        /* Global Styles */
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-        
-        * {
-            font-family: 'Inter', sans-serif;
-        }
-        
-        /* Hero Header */
-        .hero-header {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            padding: 3.5em 2em;
-            border-radius: 30px;
-            text-align: center;
-            margin-bottom: 2.5em;
-            box-shadow: 0 20px 60px rgba(102, 126, 234, 0.4);
-            position: relative;
-            overflow: hidden;
-        }
-        
-        .hero-header::before {
-            content: '';
-            position: absolute;
-            top: -50%;
-            left: -50%;
-            width: 200%;
-            height: 200%;
-            background: radial-gradient(circle, rgba(255,255,255,0.1) 0%, transparent 70%);
-            animation: pulse 4s ease-in-out infinite;
-        }
-        
-        @keyframes pulse {
-            0%, 100% { transform: scale(1); opacity: 0.5; }
-            50% { transform: scale(1.1); opacity: 0.8; }
-        }
-        
-        /* Disease Card */
-        .disease-card-premium {
-            background: white;
-            border-radius: 25px;
-            padding: 2.5em;
-            margin: 1.5em 0;
-            box-shadow: 0 10px 40px rgba(0,0,0,0.08);
-            border: 1px solid rgba(102, 126, 234, 0.1);
-            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-            position: relative;
-        }
-        
-        .disease-card-premium::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            height: 6px;
-            background: linear-gradient(90deg, #667eea, #764ba2, #f093fb);
-            border-radius: 25px 25px 0 0;
-        }
-        
-        .disease-card-premium:hover {
-            transform: translateY(-8px);
-            box-shadow: 0 20px 60px rgba(0,0,0,0.12);
-        }
-        
-        /* Stats Grid */
-        .stats-grid {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 1.5em;
-            margin: 2em 0;
-        }
-        
-        .stat-card {
-            background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
-            border-radius: 20px;
-            padding: 2em 1.5em;
-            text-align: center;
-            box-shadow: 0 8px 30px rgba(0,0,0,0.06);
-            border: 2px solid transparent;
-            transition: all 0.3s ease;
-            position: relative;
-            overflow: hidden;
-        }
-        
-        .stat-card::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background: linear-gradient(135deg, var(--color-start), var(--color-end));
-            opacity: 0;
-            transition: opacity 0.3s ease;
-            z-index: 0;
-        }
-        
-        .stat-card:hover::before {
-            opacity: 0.05;
-        }
-        
-        .stat-card:hover {
-            border-color: var(--color-start);
-            transform: translateY(-5px);
-            box-shadow: 0 15px 45px rgba(0,0,0,0.1);
-        }
-        
-        .stat-card.blue { --color-start: #0ea5e9; --color-end: #0284c7; }
-        .stat-card.green { --color-start: #10b981; --color-end: #059669; }
-        .stat-card.orange { --color-start: #f59e0b; --color-end: #d97706; }
-        .stat-card.pink { --color-start: #ec4899; --color-end: #db2777; }
-        
-        .stat-number {
-            font-size: 3em;
-            font-weight: 800;
-            margin: 0;
-            background: linear-gradient(135deg, var(--color-start), var(--color-end));
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            position: relative;
-            z-index: 1;
-        }
-        
-        .stat-label {
-            font-size: 0.95em;
-            color: #64748b;
-            font-weight: 600;
-            margin-top: 0.5em;
-            position: relative;
-            z-index: 1;
-        }
-        
-        .stat-icon {
-            font-size: 2.5em;
-            margin-bottom: 0.3em;
-            opacity: 0.8;
-        }
-        
-        /* Content Sections */
-        .content-section {
-            background: linear-gradient(135deg, #f8fafc 0%, #ffffff 100%);
-            border-radius: 20px;
-            padding: 2em;
-            margin: 1.5em 0;
-            border-left: 5px solid;
-            box-shadow: 0 6px 25px rgba(0,0,0,0.04);
-        }
-        
-        .section-header-premium {
-            font-size: 1.8em;
-            font-weight: 700;
-            margin: 0 0 1.2em 0;
-            display: flex;
-            align-items: center;
-            gap: 0.4em;
-        }
-        
-        /* List Items */
-        .premium-list-item {
-            background: white;
-            padding: 1.2em 1.5em;
-            margin: 0.8em 0;
-            border-radius: 15px;
-            border-left: 4px solid;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.04);
-            transition: all 0.3s ease;
-            display: flex;
-            align-items: center;
-            gap: 1em;
-        }
-        
-        .premium-list-item:hover {
-            transform: translateX(8px);
-            box-shadow: 0 8px 25px rgba(0,0,0,0.08);
-        }
-        
-        .item-number {
-            background: linear-gradient(135deg, var(--color-start), var(--color-end));
-            color: white;
-            width: 35px;
-            height: 35px;
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-weight: 700;
-            font-size: 0.9em;
-            flex-shrink: 0;
-        }
-        
-        /* Description Box */
-        .description-premium {
-            background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
-            border-radius: 20px;
-            padding: 2em;
-            margin: 1.5em 0;
-            border-left: 6px solid #0ea5e9;
-            line-height: 1.8;
-            font-size: 1.05em;
-            color: #1e293b;
-            box-shadow: 0 6px 25px rgba(14, 165, 233, 0.1);
-        }
-        
-        /* Comparison Styles */
-        .comparison-header {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%);
-            padding: 3em 2em;
-            border-radius: 30px;
-            text-align: center;
-            margin-bottom: 2.5em;
-            box-shadow: 0 20px 60px rgba(102, 126, 234, 0.4);
-        }
-        
-        .vs-divider {
-            display: inline-block;
-            background: rgba(255,255,255,0.3);
-            padding: 0.5em 1.5em;
-            border-radius: 50px;
-            margin: 0 1em;
-            font-weight: 600;
-            font-size: 1.2em;
-        }
-        
-        /* Common/Unique Badges */
-        .badge-common {
-            background: linear-gradient(135deg, #10b981, #059669);
-            color: white;
-            padding: 0.5em 1em;
-            border-radius: 20px;
-            font-size: 0.9em;
-            font-weight: 600;
-            display: inline-flex;
-            align-items: center;
-            gap: 0.4em;
-            box-shadow: 0 4px 15px rgba(16, 185, 129, 0.3);
-        }
-        
-        .badge-unique-1 {
-            background: linear-gradient(135deg, #6366f1, #4f46e5);
-            color: white;
-            padding: 0.5em 1em;
-            border-radius: 20px;
-            font-size: 0.9em;
-            font-weight: 600;
-            display: inline-flex;
-            align-items: center;
-            gap: 0.4em;
-            box-shadow: 0 4px 15px rgba(99, 102, 241, 0.3);
-        }
-        
-        .badge-unique-2 {
-            background: linear-gradient(135deg, #ec4899, #db2777);
-            color: white;
-            padding: 0.5em 1em;
-            border-radius: 20px;
-            font-size: 0.9em;
-            font-weight: 600;
-            display: inline-flex;
-            align-items: center;
-            gap: 0.4em;
-            box-shadow: 0 4px 15px rgba(236, 72, 153, 0.3);
-        }
-        
-        /* Similarity Score */
-        .similarity-showcase {
-            background: linear-gradient(135deg, #667eea, #764ba2);
-            color: white;
-            padding: 3em 2em;
-            border-radius: 25px;
-            text-align: center;
-            margin: 2em 0;
-            box-shadow: 0 15px 50px rgba(102, 126, 234, 0.4);
-            position: relative;
-            overflow: hidden;
-        }
-        
-        .similarity-showcase::before {
-            content: '';
-            position: absolute;
-            top: -100px;
-            right: -100px;
-            width: 300px;
-            height: 300px;
-            background: radial-gradient(circle, rgba(255,255,255,0.1), transparent);
-            border-radius: 50%;
-        }
-        
-        .similarity-score {
-            font-size: 5em;
-            font-weight: 800;
-            margin: 0.3em 0;
-            text-shadow: 0 4px 20px rgba(0,0,0,0.2);
-        }
-        
-        /* Alert Box */
-        .alert-premium {
-            background: linear-gradient(135deg, #fef3c7, #fde68a);
-            border-left: 6px solid #f59e0b;
-            border-radius: 20px;
-            padding: 1.8em;
-            margin: 1.5em 0;
-            box-shadow: 0 8px 30px rgba(245, 158, 11, 0.15);
-        }
-        
-        /* Footer */
-        .footer-premium {
-            background: linear-gradient(135deg, #1f2937, #111827);
-            color: white;
-            padding: 3em 2em;
-            border-radius: 25px;
-            text-align: center;
-            margin-top: 4em;
-        }
-        
-        /* Tabs Enhancement */
-        .stTabs [data-baseweb="tab-list"] {
-            gap: 10px;
-            background: transparent;
-        }
-        
-        .stTabs [data-baseweb="tab"] {
-            background: #f1f5f9;
-            border-radius: 15px 15px 0 0;
-            padding: 1em 2em;
-            font-weight: 600;
-            border: none;
-            transition: all 0.3s ease;
-        }
-        
-        .stTabs [data-baseweb="tab"]:hover {
-            background: #e2e8f0;
-        }
-        
-        .stTabs [aria-selected="true"] {
-            background: linear-gradient(135deg, #667eea, #764ba2);
-            color: white !important;
-            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.3);
-        }
-        
-        /* Responsive Design */
-        @media (max-width: 768px) {
-            .stats-grid {
-                grid-template-columns: repeat(2, 1fr);
-            }
-            .stat-number {
-                font-size: 2.5em;
-            }
-        }
+OLLAMA_BASE     = "http://localhost:11434"
+OLLAMA_GENERATE = f"{OLLAMA_BASE}/api/generate"
+OLLAMA_TAGS     = f"{OLLAMA_BASE}/api/tags"
 
-        /* ========= PERFECT PREMIUM MEDICAL UI THEME ========= */
+DEFAULT_MODELS = [
+    "llama3.2", "llama3.1", "llama3", "llama2",
+    "mistral", "mistral-nemo", "gemma2", "phi3",
+    "qwen2.5", "deepseek-r1", "medllama2", "meditron",
+]
 
-        /* Global readable light text */
-        h1, h2, h3, h4, h5,
-        .hero-header p,
-        .comparison-header div {
-            color: #ecfeff !important;
-        }
+MEDICAL_SYSTEM = (
+    "You are a world-class senior clinical physician with 30 years of experience. "
+    "Provide detailed, evidence-based, compassionate responses. "
+    "Use rich markdown: ## headers, bullet points, **bold**, tables. "
+    "End with a reminder this is educational, not a substitute for professional medical advice."
+)
 
-        /* Sidebar text */
-        section[data-testid="stSidebar"] * {
-            color: #ecfeff !important;
-        }
 
-        /* Tabs */
-        .stTabs [data-baseweb="tab"] {
-            color: #a5f3fc !important;
-            font-weight: 600;
-        }
+def check_ollama():
+    try:
+        r = requests.get(OLLAMA_TAGS, timeout=3)
+        if r.status_code == 200:
+            names = [m["name"].split(":")[0] for m in r.json().get("models", [])]
+            return True, names
+    except Exception:
+        pass
+    return False, []
 
-        .stTabs [aria-selected="true"] {
-            color: #ffffff !important;
-        }
 
-        /* Disease selectors */
-        div[data-baseweb="select"] span {
-            color: #ecfeff !important;
-        }
+def ollama_stream(prompt: str, system: str, model: str) -> str:
+    payload = {
+        "model": model,
+        "prompt": prompt,
+        "system": system,
+        "stream": True,
+        "options": {"temperature": 0.72, "top_p": 0.92, "num_predict": 2048},
+    }
+    full = ""
+    try:
+        with requests.post(OLLAMA_GENERATE, json=payload, stream=True, timeout=180) as resp:
+            for line in resp.iter_lines():
+                if line:
+                    data = json.loads(line)
+                    full += data.get("response", "")
+                    if data.get("done"):
+                        break
+    except requests.exceptions.ConnectionError:
+        return "⚠️ **Ollama is not running.** Start it:\n```\nollama serve\nollama pull llama3.2\n```"
+    except Exception as e:
+        return f"⚠️ Error: {e}"
+    return full
 
-        /* ===== Section Headers (Precautions / Meds / Diet / Workouts) ===== */
-        .section-header-premium {
-            font-size: 1.9em;
-            font-weight: 700;
-            letter-spacing: 0.3px;
-            color: #67e8f9 !important;
-            border-bottom: 1px solid rgba(103,232,249,0.35);
-            padding-bottom: 0.4em;
-            margin-bottom: 1.2em;
-        }
 
-        /* ===== Clean Card Lists ===== */
-        .premium-list-item {
-            background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
-            padding: 1.4em 1.6em;
-            margin: 0.9em 0;
-            border-radius: 18px;
-            border-left: 6px solid;
-            display: flex;
-            align-items: flex-start;
-            gap: 1.1em;
-            box-shadow: 0 8px 22px rgba(0,0,0,0.06);
-            transition: all 0.25s ease;
-        }
+# ─────────────────────────────────────────────────────────────────────────────
+#  OLLAMA LIVE STREAM (for progressive markdown output)
+# ─────────────────────────────────────────────────────────────────────────────
+def ollama_live_stream(prompt, system, model, placeholder):
 
-        .premium-list-item:hover {
-            transform: translateY(-4px);
-            box-shadow: 0 14px 30px rgba(0,0,0,0.1);
+    payload = {
+        "model": model,
+        "prompt": prompt,
+        "system": system,
+        "stream": True,
+        "options": {
+            "temperature": 0.72,
+            "top_p": 0.92,
+            "num_predict": 2048
         }
+    }
 
-        /* Number badge */
-        .item-number {
-            width: 40px;
-            height: 40px;
-            border-radius: 50%;
-            font-size: 0.95em;
-            font-weight: 800;
-            color: white;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
+    full_response = ""
 
-        /* Text inside list */
-        .premium-list-item div:last-child {
-            color: #1e293b;
-            font-size: 1.05em;
-            line-height: 1.6;
-        }
+    try:
+        with requests.post(
+            OLLAMA_GENERATE,
+            json=payload,
+            stream=True,
+            timeout=300
+        ) as resp:
 
-        /* ===== Tabs background harmony ===== */
-        .stTabs [data-baseweb="tab-list"] {
-            background: rgba(255,255,255,0.05);
-            border-radius: 18px;
-            padding: 10px;
-        }
-        /* ===== SIMPLE LIGHT BEAUTIFUL BOXES ===== */
-        .light-box {
-            background: #f8fafc;
-            border-radius: 16px;
-            padding: 14px 18px;
-            margin: 10px 0;
-            font-size: 16px;
-            color: #1e293b;
-            box-shadow: 0 6px 16px rgba(0,0,0,0.06);
-            border-left: 5px solid var(--box-color);
-            transition: all 0.25s ease;
-        }
+            for line in resp.iter_lines():
 
-        .light-box:hover {
-            background: #ffffff;
-            transform: translateY(-2px);
-            box-shadow: 0 10px 22px rgba(0,0,0,0.1);
-        }
-        /* 🔥 FINAL FIX — HIDE STREAMLIT NULL / DEBUG OUTPUT BLOCKS */
-        div[data-testid="stJson"],
-        div[data-testid="stObject"],
-        div[data-testid="stTable"],
-        div[data-testid="stDataFrame"] {
-            display: none !important;
-        }
-        </style>
-    """, unsafe_allow_html=True)
-    
-    # ========== HELPER FUNCTIONS ==========
-    
-    def calculate_completeness(disease):
-        """Calculate information richness (0-100)"""
-        scores = []
-        max_per_category = 5
-        
-        for data_dict in [precautions, medications, diets, workout]:
-            items = data_dict.get(disease, [])
-            score = min(len(items), max_per_category) / max_per_category * 100
-            scores.append(score)
-        
-        return sum(scores) / len(scores)
-    
-    def get_overlap_analysis(list1, list2):
-        """Analyze overlap between two lists"""
-        set1, set2 = set(list1 or []), set(list2 or [])
-        common = sorted(set1 & set2)
-        unique1 = sorted(set1 - set2)
-        unique2 = sorted(set2 - set1)
-        return common, unique1, unique2
-    
-    def create_radar_chart(disease_name, data_counts):
-        """Create professional radar chart with improved spacing, clarity, and interactivity"""
-        categories = ['Precautions', 'Medications', 'Diet', 'Workouts']
-        values = data_counts + data_counts[:1]  # Close the loop
-        categories_loop = categories + categories[:1]
-        # Prepare hover text for each category
-        hover_text = [f"{cat}: {val}" for cat, val in zip(categories, data_counts)] + [f"{categories[0]}: {data_counts[0]}"]
+                if line:
 
-        fig = go.Figure()
-        fig.add_trace(go.Scatterpolar(
-            r=values,
-            theta=categories_loop,
-            fill='toself',
-            fillcolor='rgba(102, 126, 234, 0.18)',  # Slightly less opacity for fill
-            line=dict(color='#667eea', width=2.5),  # Thinner line
-            marker=dict(size=8, color='#764ba2', line=dict(color='white', width=2)),
-            name=disease_name,
-            hoverinfo='text',
-            text=hover_text
-        ))
+                    data = json.loads(line)
 
-        fig.update_layout(
-            polar=dict(
-                radialaxis=dict(
-                    visible=True,
-                    range=[0, max(values) + 3],  # More buffer above max value
-                    showticklabels=True,
-                    tickfont=dict(size=12),
-                    gridcolor='#f1f5f9',  # Lighter grid
-                    linecolor='#e2e8f0',
-                    showline=True
-                ),
-                angularaxis=dict(
-                    gridcolor='#f1f5f9',
-                    tickfont=dict(size=13, family='Inter, sans-serif', color='#1e293b'),
-                    linecolor='#e2e8f0',
-                    showline=True
-                ),
-                bgcolor='rgba(248, 250, 252, 0.65)'
-            ),
-            title=dict(
-                text=f'<b>Recommendation Profile</b>',
-                font=dict(size=20, color='#1e293b'),
-                x=0.5,
-                xanchor='center'
-            ),
-            showlegend=False,
-            height=500,
-            paper_bgcolor='white',
-            margin=dict(t=100, b=60, l=110, r=110)  # More margin to prevent label overlap
-        )
-        return fig
-    
-    def create_comparison_bars(d1, d2, data1, data2):
-        """Create grouped bar comparison with improved spacing, coloring, and interactivity"""
-        categories = ['Precautions', 'Medications', 'Diet', 'Workouts']
-        # Use color gradients for bars
-        colors1 = ['#667eea', '#5a67d8', '#818cf8', '#3730a3']
-        colors2 = ['#ec4899', '#f472b6', '#f9a8d4', '#be185d']
-        fig = go.Figure()
-        fig.add_trace(go.Bar(
-            name=d1,
-            y=categories,
-            x=data1,
-            orientation='h',
-            marker=dict(
-                color=colors1,
-                line=dict(color='white', width=2)
-            ),
-            text=data1,
-            textposition='outside',
-            textfont=dict(size=14, color='#667eea', weight='bold'),
-            width=0.34,
-            hovertemplate=f"<b>{d1}</b><br>%{{y}}: %{{x}}<extra></extra>",
-            textangle=0
-        ))
-        fig.add_trace(go.Bar(
-            name=d2,
-            y=categories,
-            x=data2,
-            orientation='h',
-            marker=dict(
-                color=colors2,
-                line=dict(color='white', width=2)
-            ),
-            text=data2,
-            textposition='outside',
-            textfont=dict(size=14, color='#ec4899', weight='bold'),
-            width=0.34,
-            hovertemplate=f"<b>{d2}</b><br>%{{y}}: %{{x}}<extra></extra>",
-            textangle=0
-        ))
-        fig.update_layout(
-            title=dict(
-                text='<b>Head-to-Head Comparison</b>',
-                font=dict(size=22, color='#1e293b'),
-                x=0.5,
-                xanchor='center'
-            ),
-            barmode='group',
-            bargap=0.32,  # More gap between grouped bars
-            height=450,
-            paper_bgcolor='white',
-            plot_bgcolor='rgba(248, 250, 252, 0.5)',
-            xaxis=dict(
-                title='<b>Count</b>',
-                showgrid=True,
-                gridcolor='#e2e8f0',
-                tickfont=dict(size=12)
-            ),
-            yaxis=dict(
-                tickfont=dict(size=13, weight='bold'),
-                tickangle=-15  # Slight rotation for clarity
-            ),
-            legend=dict(
-                orientation='h',
-                yanchor='bottom',
-                y=1.02,
-                xanchor='center',
-                x=0.5,
-                font=dict(size=13, weight='bold'),
-                bgcolor='rgba(255,255,255,0.9)',
-                bordercolor='#cbd5e1',
-                borderwidth=2
-            ),
-            margin=dict(t=100, b=60)
-        )
-        return fig
-    
-    def create_sunburst(d1, d2, data_dict):
-        """Create hierarchical sunburst chart with better label placement, border, and hover info"""
-        labels, parents, values, colors = [], [], [], []
-        # Root
-        labels.extend([d1, d2])
-        parents.extend(['', ''])
-        values.extend([sum(data_dict[d1]), sum(data_dict[d2])])
-        colors.extend(['#667eea', '#ec4899'])
-        # Categories
-        category_colors = {'Precautions': '#0ea5e9', 'Medications': '#10b981',
-                          'Diet': '#f59e0b', 'Workouts': '#a855f7'}
-        for disease, parent_color in [(d1, '#667eea'), (d2, '#ec4899')]:
-            for i, (cat, count) in enumerate(zip(['Precautions', 'Medications', 'Diet', 'Workouts'], data_dict[disease])):
-                if count > 0:
-                    labels.append(f"{cat}")
-                    parents.append(disease)
-                    values.append(count)
-                    colors.append(category_colors[cat])
-        fig = go.Figure(go.Sunburst(
-            labels=labels,
-            parents=parents,
-            values=values,
-            marker=dict(
-                colors=colors,
-                line=dict(color='white', width=4)  # Thicker white border for separation
-            ),
-            branchvalues='total',
-            hovertemplate='<b>%{label}</b><br>Items: %{value}<extra></extra>',
-            insidetextorientation='radial',
-            textinfo='label+value',
-            textfont=dict(size=17, color='black', family='Inter, sans-serif')  # Larger min text size
-        ))
-        fig.update_layout(
-            title=dict(
-                text='<b>Hierarchical Distribution</b>',
-                font=dict(size=22, color='#1e293b'),
-                x=0.5,
-                xanchor='center'
-            ),
-            height=600,
-            paper_bgcolor='white',
-            margin=dict(t=80, b=20, l=20, r=20)
-        )
-        return fig
-    
-    # ========== MAIN UI ==========
-    
-    # Hero Header
-    st.markdown(f"""
-        <div class='hero-header'>
-            <h1 style='color: white; font-size: 3.5em; margin: 0; text-shadow: 2px 2px 8px rgba(0,0,0,0.2); position: relative; z-index: 1;'>
-                🔬 Disease Intelligence Hub
-            </h1>
-            <p style='color: rgba(255,255,255,0.95); font-size: 1.4em; margin-top: 1em; font-weight: 500; position: relative; z-index: 1;'>
-                Advanced Medical Analytics & Comprehensive Disease Comparison
-            </p>
-            <div style='margin-top: 1.5em; display: flex; justify-content: center; gap: 2em; flex-wrap: wrap; position: relative; z-index: 1;'>
-                <div style='background: rgba(255,255,255,0.2); padding: 0.8em 1.5em; border-radius: 50px;'>
-                    <span style='font-size: 1.2em; font-weight: 600;'>📊 {len(description)} Diseases</span>
-                </div>
-                <div style='background: rgba(255,255,255,0.2); padding: 0.8em 1.5em; border-radius: 50px;'>
-                    <span style='font-size: 1.2em; font-weight: 600;'>🔍 Deep Insights</span>
-                </div>
-                <div style='background: rgba(255,255,255,0.2); padding: 0.8em 1.5em; border-radius: 50px;'>
-                    <span style='font-size: 1.2em; font-weight: 600;'>📈 Smart Analytics</span>
-                </div>
-            </div>
-        </div>
-    """, unsafe_allow_html=True)
-    
-    # Sidebar
-    st.sidebar.markdown("""
-        <div style='background: linear-gradient(135deg, #667eea, #764ba2); padding: 2.5em 1.5em; 
-        border-radius: 20px; margin-bottom: 2em; text-align: center; box-shadow: 0 10px 30px rgba(102, 126, 234, 0.3);'>
-            <h2 style='color: white; margin: 0; font-size: 1.8em;'>🎯 Disease Selector</h2>
-            <p style='color: rgba(255,255,255,0.9); margin-top: 0.8em; font-size: 1em;'>
-                Select 1-2 diseases for analysis
-            </p>
-        </div>
-    """, unsafe_allow_html=True)
-    
-    # Show all disease names first in the select box without descriptions
-    selected = st.sidebar.multiselect(
-        "🔍 Select Disease",
-        options=disease_list,
-        default=[],
-        help="Select one or two diseases to view their risk and analysis"
+                    chunk = data.get("response", "")
+
+                    full_response += chunk
+
+                    placeholder.markdown(full_response)
+
+                    if data.get("done"):
+                        break
+
+    except Exception as e:
+        placeholder.error(f"Error: {e}")
+
+    return full_response
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  AI PROMPT ENGINES
+# ─────────────────────────────────────────────────────────────────────────────
+
+def ai_overview(disease: str, model: str) -> str:
+    return ollama_stream(f"""Provide a COMPREHENSIVE clinical deep-dive on **{disease}**.
+
+## 🔬 What Is It?
+Pathophysiology, mechanism of disease, organ systems involved.
+
+## 🧬 Who Gets It? (Risk Factors)
+Age, gender, genetics, lifestyle, demographics. Include prevalence statistics.
+
+## 📈 How It Progresses
+Early → Mild → Moderate → Severe → Critical stages with specific symptoms at each.
+
+## 🚨 Emergency Red Flags
+**Bold** the 5 signs requiring immediate ER visit.
+
+## 🌍 Global Burden
+Mortality, morbidity, economic impact, global statistics.
+
+## 🔗 Common Comorbidities
+Which conditions frequently co-occur and why.
+
+Write in expert yet accessible language.""", MEDICAL_SYSTEM, model)
+
+
+def ai_treatment(disease: str, model: str) -> str:
+    return ollama_stream(f"""Provide a COMPLETE evidence-based treatment guide for **{disease}**.
+
+## 💊 First-Line Medications
+Drug names, drug classes, mechanism of action, dosing principles, common side effects.
+
+## 🔄 Second-Line & Alternative Treatments
+When first-line fails: alternatives, combinations, escalation strategies.
+
+## 🏥 Procedures & Interventions
+Surgical options, minimally invasive procedures, when they're indicated.
+
+## 🌿 Complementary Approaches
+Evidence-based complementary therapies (supplements, herbal, mind-body).
+
+## 📋 Treatment Monitoring
+What labs/vitals to track, how often, target values, when to adjust therapy.
+
+## ⚠️ Drug Interactions & Contraindications
+Critical interactions, who should NOT take certain medications.
+
+Be specific with drug names and mechanisms.""", MEDICAL_SYSTEM, model)
+
+
+def ai_lifestyle(disease: str, model: str) -> str:
+    return ollama_stream(f"""Create a COMPLETE lifestyle management guide for **{disease}**.
+
+## 🥗 Nutritional Therapy
+### Foods to Eat (with biochemical reasoning)
+List 10+ specific foods and WHY they help at the molecular level.
+
+### Foods to AVOID (with reasoning)
+List 10+ foods to avoid and the mechanism of harm.
+
+### Sample Day Meal Plan
+Breakfast → Snack → Lunch → Snack → Dinner with portions.
+
+## 🏃 Exercise Protocol
+### Recommended Activities
+Type, intensity, duration, frequency — with physiological rationale.
+
+### Progression Plan
+Week 1 → Month 1 → Month 3 progressive plan.
+
+### Contraindicated Exercises
+What to avoid and why.
+
+## 😴 Sleep & Stress Management
+How sleep and stress impact this disease. Specific interventions.
+
+## 🚭 Lifestyle Modifications
+Smoking, alcohol, occupational hazards, environmental factors.
+
+Be specific and actionable.""", MEDICAL_SYSTEM, model)
+
+
+def ai_prevention(disease: str, model: str) -> str:
+    return ollama_stream(f"""Create the ULTIMATE prevention guide for **{disease}**.
+
+## 🛡️ Primary Prevention
+Who is at risk and how to prevent the disease from ever developing.
+- Lifestyle interventions with specific targets
+- Screening protocols (who, what test, how often, at what age)
+- Vaccinations if applicable
+
+## 🔄 Secondary Prevention
+For those diagnosed — preventing progression and complications.
+
+## 🧬 Genetic Risk Reduction
+For those with family history — genetic counseling, early testing, proactive measures.
+
+## 📅 Screening Schedule
+Specific tests, ages, frequencies, and who qualifies.
+
+## 💡 Top 10 Daily Prevention Habits
+Ranked by scientific evidence of impact.
+
+## 🌍 Public Health Perspective
+Community and population-level interventions.""", MEDICAL_SYSTEM, model)
+
+
+def ai_comparison(d1: str, d2: str, model: str) -> str:
+    return ollama_stream(f"""Perform a MASTER-LEVEL clinical comparison of **{d1}** vs **{d2}**.
+
+## ⚡ Executive Summary (3 sentences)
+Which is more dangerous, more treatable, more preventable?
+
+## 🔬 Pathophysiology Comparison
+| Aspect | {d1} | {d2} |
+|--------|-------|-------|
+| Primary mechanism | | |
+| Organs affected | | |
+| Progression speed | | |
+| Reversibility | | |
+
+## 🎯 Symptom Overlap & Differentiation
+What symptoms are SHARED? What is unique to each? Clinical pearl for distinguishing them.
+
+## 💊 Treatment Philosophy
+How treatment approaches differ. Can treating one help or harm the other?
+
+## 📊 Prognosis Comparison
+| Metric | {d1} | {d2} |
+|--------|-------|-------|
+| Acute mortality risk | | |
+| Chronicity | | |
+| Treatability | | |
+| QoL impact | | |
+| Prevention potential | | |
+
+## ⚠️ Dangerous Interactions
+If someone has BOTH simultaneously — drug interactions, compounding risks.
+
+## 🥗 Dietary Comparison
+Common dietary principles vs conflicting advice. What to do if managing both.
+
+## 🔗 Co-occurrence Risk
+Can these diseases occur together? How common? What complications arise?
+
+## 🩺 AI Clinical Verdict
+Which is overall more complex to manage, and WHY.""", MEDICAL_SYSTEM, model)
+
+
+def ai_personal_plan(disease: str, age: int, gender: str, severity: str, conditions: str, model: str) -> str:
+    return ollama_stream(f"""Create a PERSONALIZED management plan:
+
+Patient: **{age}yo {gender}** with **{disease}** ({severity} severity)
+Other conditions: {conditions or "None"}
+
+## 🎯 Personalized Risk Assessment
+Based on this specific profile, what are the unique risks and priorities?
+
+## 📅 Days 1–7: Immediate Actions
+Step-by-step first week protocol.
+
+## 📆 30-Day Protocol
+Weekly goals, monitoring schedule, key milestones.
+
+## 🗓️ 3-Month Targets
+Lab values, symptom goals, lifestyle milestones.
+
+## 💊 Medication Timing Guide
+Optimal timing relative to meals, sleep, other medications.
+
+## 🥗 Personalized 7-Day Meal Plan
+Tailored to age, gender, severity. Day-by-day plan.
+
+## 🏃 Progressive Exercise Plan
+Week 1 → Week 4, safe for this severity level.
+
+## 🚨 Emergency Card
+What THIS patient should do in a crisis.""", MEDICAL_SYSTEM, model)
+
+
+def ai_quiz(disease: str, model: str) -> str:
+    return ollama_stream(f"""Create a 5-question medical knowledge quiz about **{disease}**.
+
+Format EXACTLY:
+
+**Q1: [Question]**
+A) [option]  B) [option]  C) [option]  D) [option]
+✅ **Answer: [letter]** — [2-sentence explanation]
+
+**Q2: [Question]**
+...and so on for Q3, Q4, Q5.
+
+Cover: pathophysiology, symptoms, treatment, lifestyle, emergency signs.""", MEDICAL_SYSTEM, model)
+
+
+def ai_myth_buster(disease: str, model: str) -> str:
+    return ollama_stream(f"""Debunk the TOP 8 myths about **{disease}**.
+
+### ❌ Myth #1: "[The myth]"
+**✅ Reality:** [4-sentence evidence-based truth]
+
+...repeat for myths 2–8.
+
+Be specific, cite research consensus, be compassionate.""", MEDICAL_SYSTEM, model)
+
+
+def ai_chat(question: str, disease: str, history: list, model: str) -> str:
+    hist = "\n".join([f"{'Patient' if m['r']=='user' else 'Doctor'}: {m['t']}" for m in history[-6:]])
+    return ollama_stream(
+        f"Disease context: {disease}\n\nConversation:\n{hist}\n\nPatient: {question}\n\nAnswer as a compassionate medical expert. Be specific and practical. Flag anything requiring emergency care.",
+        MEDICAL_SYSTEM, model
     )
-    
-    # Sidebar Stats
-    if disease_list:
-        st.sidebar.markdown("### 📊 Database Overview")
-        
-        total_stats = {
-            'Precautions': sum(len(precautions.get(d, [])) for d in disease_list),
-            'Medications': sum(len(medications.get(d, [])) for d in disease_list),
-            'Diets': sum(len(diets.get(d, [])) for d in disease_list),
-            'Workouts': sum(len(workout.get(d, [])) for d in disease_list)
-        }
-        
-        colors = ['#0ea5e9', '#10b981', '#f59e0b', '#ec4899']
-        icons = ['⚠️', '💊', '🥗', '🏃']
-        
-        for (label, count), color, icon in zip(total_stats.items(), colors, icons):
-            st.sidebar.markdown(f"""
-                <div style='background: linear-gradient(135deg, {color}, {color}dd); color: white; 
-                padding: 1.5em; border-radius: 15px; margin: 0.8em 0; text-align: center; 
-                box-shadow: 0 6px 20px {color}33;'>
-                    <div style='font-size: 2em; margin-bottom: 0.2em;'>{icon}</div>
-                    <h3 style='margin: 0; font-size: 2em;'>{count}</h3>
-                    <p style='margin: 0.3em 0 0 0; opacity: 0.95; font-size: 0.9em;'>{label}</p>
-                </div>
-            """, unsafe_allow_html=True)
-    
-    # Validation
-    if not selected:
+
+
+def ai_drug_guide(disease: str, model: str) -> str:
+    return ollama_stream(f"""Create a COMPREHENSIVE drug reference guide for **{disease}**.
+
+## 💊 Drug Classes Used
+
+For each major drug class:
+### [Drug Class Name]
+- **Examples:** [specific drug names]
+- **How it works:** [mechanism in plain language]
+- **When used:** [indications]
+- **Side effects:** [common and serious]
+- **Monitoring:** [what to watch]
+- **Patient tips:** [practical advice]
+
+Cover ALL relevant drug classes. Include:
+- First-line agents
+- Second-line agents  
+- Adjunct therapies
+- OTC options
+- What to AVOID
+
+End with a drugs-to-avoid table.""", MEDICAL_SYSTEM, model)
+
+
+def ai_research_frontiers(disease: str, model: str) -> str:
+    return ollama_stream(f"""Summarize the CUTTING-EDGE research and future of **{disease}** treatment.
+
+## 🚀 Emerging Therapies
+New drug classes, novel mechanisms, breakthrough approaches in clinical trials.
+
+## 🧬 Gene & Cell Therapy
+Any gene editing, CAR-T, stem cell, or cellular approaches being developed.
+
+## 🤖 AI & Digital Health
+How AI, wearables, apps, and digital tools are changing management.
+
+## 💉 Vaccine Development
+Any vaccines in development or recently approved.
+
+## 🔬 Biomarker Discoveries
+New biomarkers for earlier diagnosis, better prognosis, or treatment response.
+
+## 📅 What's Coming in 5 Years
+Most promising near-term advances that patients should know about.
+
+Be specific about real ongoing research (as of 2024).""", MEDICAL_SYSTEM, model)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  CSS
+# ─────────────────────────────────────────────────────────────────────────────
+
+def inject_css():
+    st.markdown("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,600;0,9..144,900;1,9..144,300&display=swap');
+
+:root {
+  --ink:    #0a0e1a;
+  --paper:  #0d1224;
+  --card:   #121930;
+  --card2:  #172040;
+  --rim:    rgba(120,140,255,0.12);
+  --rim2:   rgba(120,140,255,0.25);
+  --glow:   rgba(100,120,255,0.18);
+
+  --neon:   #7c8fff;
+  --gold:   #f0c060;
+  --mint:   #3fffa8;
+  --coral:  #ff6b6b;
+  --sky:    #60cfff;
+  --violet: #b060ff;
+  --rose:   #ff60a8;
+
+  --text:   #dde4f5;
+  --dim:    #606880;
+  --muted:  #404860;
+
+  --r: 16px;
+  --r2: 10px;
+  --ff: 'Syne', sans-serif;
+  --fm: 'DM Mono', monospace;
+  --fd: 'Fraunces', serif;
+}
+
+html, body,
+[data-testid="stAppViewContainer"],
+[data-testid="stMain"] {
+  background: var(--ink) !important;
+  color: var(--text) !important;
+  font-family: var(--ff) !important;
+}
+[data-testid="stSidebar"] {
+  background: var(--paper) !important;
+  border-right: 1px solid var(--rim) !important;
+}
+[data-testid="stSidebar"] * { color: var(--text) !important; }
+header[data-testid="stHeader"] { background: transparent !important; }
+.block-container { padding: 1.5rem 2rem !important; }
+
+/* ── HERO ── */
+.din-hero {
+  position: relative;
+  background: var(--card);
+  border: 1px solid var(--rim2);
+  border-radius: 28px;
+  padding: 64px 48px 56px;
+  text-align: center;
+  margin-bottom: 40px;
+  overflow: hidden;
+}
+.din-hero::before {
+  content: '';
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse 80% 60% at 0% 0%, rgba(124,143,255,0.15), transparent 55%),
+    radial-gradient(ellipse 50% 50% at 100% 100%, rgba(240,192,96,0.10), transparent 55%),
+    radial-gradient(ellipse 40% 40% at 50% 50%, rgba(63,255,168,0.05), transparent 60%);
+  pointer-events: none;
+}
+.din-hero::after {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--neon), var(--gold), var(--mint), transparent);
+}
+.din-title {
+  font-family: var(--fd) !important;
+  font-size: clamp(2.2rem, 4.5vw, 3.8rem) !important;
+  font-weight: 900 !important;
+  font-style: italic;
+  background: linear-gradient(130deg, #dde4f5 0%, var(--neon) 40%, var(--gold) 100%);
+  -webkit-background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+  margin: 0 0 12px 0 !important;
+  line-height: 1.1 !important;
+}
+.din-sub {
+  font-family: var(--fm) !important;
+  font-size: 0.82rem;
+  color: var(--dim) !important;
+  -webkit-text-fill-color: unset !important;
+  letter-spacing: 0.5px;
+}
+.din-pills {
+  display: flex; flex-wrap: wrap;
+  justify-content: center; gap: 8px;
+  margin-top: 28px;
+}
+.din-pill {
+  background: rgba(124,143,255,0.08);
+  border: 1px solid var(--rim2);
+  border-radius: 100px;
+  padding: 6px 16px;
+  font-family: var(--fm);
+  font-size: 0.73rem;
+  color: var(--dim) !important;
+  -webkit-text-fill-color: unset !important;
+  letter-spacing: 0.4px;
+}
+
+/* ── SIDEBAR HEADER ── */
+.sb-hd {
+  background: linear-gradient(135deg, rgba(124,143,255,0.10), rgba(240,192,96,0.06));
+  border: 1px solid var(--rim2);
+  border-radius: var(--r);
+  padding: 18px;
+  text-align: center;
+  margin-bottom: 16px;
+}
+.sb-hd h3 {
+  font-family: var(--ff) !important;
+  font-size: 1rem !important;
+  font-weight: 800 !important;
+  color: var(--text) !important;
+  -webkit-text-fill-color: unset !important;
+  margin: 0 !important;
+}
+.online  { display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mint);box-shadow:0 0 6px var(--mint);margin-right:5px; }
+.offline { display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--coral);box-shadow:0 0 6px var(--coral);margin-right:5px; }
+
+/* ── DISEASE HEADER ── */
+.dh {
+  background: var(--card);
+  border: 1px solid var(--rim2);
+  border-radius: 24px;
+  padding: 44px 36px 38px;
+  text-align: center;
+  margin-bottom: 28px;
+  position: relative;
+  overflow: hidden;
+}
+.dh::before {
+  content: '';
+  position: absolute; inset: 0;
+  background: radial-gradient(ellipse 60% 60% at 50% -20%, rgba(124,143,255,0.12), transparent 65%);
+  pointer-events: none;
+}
+.dh-name {
+  font-family: var(--fd) !important;
+  font-size: clamp(2rem, 4vw, 3.2rem) !important;
+  font-weight: 900 !important;
+  color: var(--text) !important;
+  -webkit-text-fill-color: unset !important;
+  margin: 0 0 8px 0 !important;
+  position: relative; z-index: 2;
+}
+.dh-sub {
+  font-family: var(--fm);
+  font-size: 0.8rem;
+  color: var(--dim) !important;
+  position: relative; z-index: 2;
+}
+
+/* ── BADGE GRID ── */
+.bgrid { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0; justify-content: center; }
+.bg {
+  background: var(--card);
+  border: 1px solid var(--rim2);
+  border-radius: var(--r2);
+  padding: 10px 16px;
+  font-size: 0.82rem;
+  font-family: var(--fm);
+  display: flex; align-items: center; gap: 7px;
+  color: var(--dim) !important;
+}
+.bg strong { color: var(--text) !important; }
+.bg-n { border-color: var(--neon);   background: rgba(124,143,255,0.07); }
+.bg-g { border-color: var(--gold);   background: rgba(240,192,96,0.07); }
+.bg-m { border-color: var(--mint);   background: rgba(63,255,168,0.07); }
+.bg-c { border-color: var(--coral);  background: rgba(255,107,107,0.07); }
+.bg-s { border-color: var(--sky);    background: rgba(96,207,255,0.07); }
+.bg-v { border-color: var(--violet); background: rgba(176,96,255,0.07); }
+
+/* ── AI OUTPUT ── */
+.ai-box {
+  background: linear-gradient(140deg, var(--card) 0%, #1a2550 100%);
+  border: 1px solid var(--neon);
+  border-radius: var(--r);
+  padding: 30px;
+  margin: 16px 0;
+  position: relative;
+}
+.ai-box::before {
+  content: '⬡ LLAMA AI';
+  font-family: var(--fm);
+  font-size: 0.62rem;
+  letter-spacing: 2.5px;
+  color: var(--neon);
+  position: absolute;
+  top: -10px; left: 20px;
+  background: var(--ink);
+  padding: 0 10px;
+}
+.ai-box p, .ai-box li, .ai-box div {
+  color: var(--text) !important;
+  -webkit-text-fill-color: unset !important;
+  line-height: 1.85;
+}
+.ai-box h1, .ai-box h2, .ai-box h3, .ai-box h4 {
+  color: var(--gold) !important;
+  font-family: var(--ff) !important;
+  -webkit-text-fill-color: unset !important;
+}
+.ai-box strong { color: var(--sky) !important; -webkit-text-fill-color: unset !important; }
+.ai-box em    { color: var(--mint) !important; -webkit-text-fill-color: unset !important; }
+.ai-box table { width: 100%; border-collapse: collapse; margin: 14px 0; }
+.ai-box th {
+  background: rgba(124,143,255,0.12);
+  color: var(--neon) !important;
+  padding: 9px 14px; text-align: left;
+  border-bottom: 1px solid var(--rim2);
+}
+.ai-box td {
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--rim);
+  color: var(--text) !important;
+}
+.ai-box code {
+  background: rgba(124,143,255,0.10);
+  color: var(--mint) !important;
+  border-radius: 4px;
+  padding: 1px 6px;
+  font-family: var(--fm);
+}
+
+/* ── CMP HERO ── */
+.cmp-wrap {
+  background: var(--card);
+  border: 1px solid var(--rim2);
+  border-radius: 28px;
+  padding: 50px 40px;
+  text-align: center;
+  margin-bottom: 32px;
+  position: relative; overflow: hidden;
+}
+.cmp-wrap::before {
+  content: '';
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse 50% 80% at 0% 50%, rgba(124,143,255,0.12), transparent 60%),
+    radial-gradient(ellipse 50% 80% at 100% 50%, rgba(255,107,107,0.10), transparent 60%);
+  pointer-events: none;
+}
+.vs-tag {
+  display: inline-block;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid var(--rim2);
+  border-radius: 100px;
+  padding: 3px 16px;
+  font-family: var(--fm);
+  font-size: 0.85rem;
+  color: var(--dim) !important;
+  margin: 0 12px;
+}
+
+/* ── SECTION HEAD ── */
+.sh {
+  font-family: var(--ff) !important;
+  font-size: 1.2rem !important;
+  font-weight: 800 !important;
+  color: var(--text) !important;
+  -webkit-text-fill-color: unset !important;
+  border-bottom: 1px solid var(--rim);
+  padding-bottom: 10px;
+  margin: 28px 0 14px 0 !important;
+  display: flex; align-items: center; gap: 8px;
+}
+
+/* ── CHAT ── */
+.chat-u {
+  background: rgba(124,143,255,0.10);
+  border: 1px solid var(--neon);
+  border-radius: 16px 16px 4px 16px;
+  padding: 12px 18px; margin: 8px 0 8px 48px;
+  font-size: 0.92rem; color: var(--text) !important;
+}
+.chat-a {
+  background: var(--card);
+  border: 1px solid var(--rim2);
+  border-radius: 16px 16px 16px 4px;
+  padding: 16px 20px; margin: 8px 48px 8px 0;
+  font-size: 0.92rem; color: var(--text) !important;
+  line-height: 1.75;
+}
+.chat-lbl {
+  font-family: var(--fm);
+  font-size: 0.66rem;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--muted) !important;
+  margin-bottom: 2px;
+}
+
+/* ── ALERTS ── */
+.al {
+  background: var(--card);
+  border: 1px solid;
+  border-radius: var(--r);
+  padding: 14px 18px;
+  margin: 10px 0;
+  display: flex; align-items: flex-start; gap: 10px;
+}
+.al-warn { border-color: var(--gold);  background: rgba(240,192,96,0.06); }
+.al-info { border-color: var(--sky);   background: rgba(96,207,255,0.06); }
+.al-ok   { border-color: var(--mint);  background: rgba(63,255,168,0.06); }
+.al-bad  { border-color: var(--coral); background: rgba(255,107,107,0.06); }
+.al-neon { border-color: var(--neon);  background: rgba(124,143,255,0.06); }
+
+/* ── STAT TILES ── */
+.st-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 20px 0; }
+.st-tile {
+  background: var(--card);
+  border: 1px solid var(--rim);
+  border-radius: var(--r);
+  padding: 18px 12px;
+  text-align: center;
+  transition: all 0.2s ease;
+}
+.st-tile:hover {
+  border-color: var(--rim2);
+  background: var(--card2);
+  transform: translateY(-3px);
+  box-shadow: 0 8px 24px var(--glow);
+}
+.st-num { font-family: var(--ff); font-size: 2.2rem; font-weight: 900; line-height: 1; }
+.st-lbl { font-family: var(--fm); font-size: 0.68rem; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin-top: 6px; }
+
+/* ── STREAMLIT OVERRIDES ── */
+.stTabs [data-baseweb="tab-list"] {
+  background: var(--paper) !important;
+  border-radius: 12px !important;
+  padding: 5px !important;
+  gap: 3px !important;
+  border: 1px solid var(--rim) !important;
+}
+.stTabs [data-baseweb="tab"] {
+  background: transparent !important;
+  color: var(--dim) !important;
+  border-radius: 9px !important;
+  font-family: var(--fm) !important;
+  font-size: 0.74rem !important;
+  letter-spacing: 0.3px !important;
+  padding: 7px 14px !important;
+  border: none !important;
+}
+.stTabs [aria-selected="true"] {
+  background: var(--card) !important;
+  color: var(--gold) !important;
+  border: 1px solid var(--rim2) !important;
+}
+.stTextInput input, .stTextArea textarea {
+  background: var(--card) !important;
+  border: 1px solid var(--rim2) !important;
+  color: var(--text) !important;
+  border-radius: var(--r2) !important;
+  font-family: var(--ff) !important;
+}
+.stSelectbox [data-baseweb="select"] { background: var(--card) !important; border: 1px solid var(--rim2) !important; }
+.stMultiSelect [data-baseweb="select"] { background: var(--card) !important; border: 1px solid var(--rim2) !important; }
+.stMultiSelect [data-baseweb="select"] * { color: var(--text) !important; background: var(--card) !important; }
+.stButton button {
+  background: var(--card) !important;
+  border: 1px solid var(--rim2) !important;
+  color: var(--text) !important;
+  font-family: var(--fm) !important;
+  font-size: 0.77rem !important;
+  border-radius: var(--r2) !important;
+  transition: all 0.2s !important;
+}
+.stButton button:hover {
+  border-color: var(--neon) !important;
+  color: var(--neon) !important;
+  box-shadow: 0 0 18px var(--glow) !important;
+}
+.stButton button[kind="primary"] {
+  background: linear-gradient(135deg, var(--neon), var(--violet)) !important;
+  border: none !important;
+  color: #0a0e1a !important;
+  font-weight: 800 !important;
+}
+.stNumberInput input { background: var(--card) !important; border: 1px solid var(--rim2) !important; color: var(--text) !important; }
+.stMarkdown p { color: var(--text) !important; }
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: var(--ink); }
+::-webkit-scrollbar-thumb { background: var(--rim2); border-radius: 2px; }
+::-webkit-scrollbar-thumb:hover { background: var(--neon); }
+
+/* ── COMPARE SPLIT ── */
+.split-l { color: var(--neon) !important; font-family: var(--fd); font-weight: 900; font-style: italic; }
+.split-r { color: var(--coral) !important; font-family: var(--fd); font-weight: 900; font-style: italic; }
+
+@media(max-width:768px){.st-grid{grid-template-columns:repeat(2,1fr);}.din-hero{padding:36px 20px;}}
+</style>""", unsafe_allow_html=True)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  PLOTLY HELPERS
+# ─────────────────────────────────────────────────────────────────────────────
+
+_PL = dict(
+    paper_bgcolor="rgba(0,0,0,0)",
+    plot_bgcolor="rgba(0,0,0,0)",
+    font=dict(family="DM Mono, monospace", color="#606880"),
+    margin=dict(t=50, b=30, l=30, r=30)
+)
+
+def radar_chart(title: str, labels: list, values: list, color: str) -> go.Figure:
+    v = values + values[:1]
+    l = labels + labels[:1]
+    fig = go.Figure()
+    fig.add_trace(go.Scatterpolar(
+        r=v, theta=l, fill="toself",
+        fillcolor=color.replace(")", ",0.15)").replace("rgb", "rgba") if "rgb" in color else "rgba(124,143,255,0.12)",
+        line=dict(color=color, width=2.5),
+        marker=dict(size=8, color=color),
+        hovertemplate="<b>%{theta}</b><extra></extra>",
+    ))
+    fig.update_layout(
+        polar=dict(
+            radialaxis=dict(visible=True, range=[0, max(v or [1]) + 1],
+                            tickfont=dict(size=9), gridcolor="rgba(255,255,255,0.05)"),
+            angularaxis=dict(tickfont=dict(size=11, color="#909cb8"), gridcolor="rgba(255,255,255,0.05)"),
+            bgcolor="rgba(0,0,0,0)",
+        ),
+        title=dict(text=f"<b>{title}</b>", font=dict(size=14, color="#dde4f5"), x=0.5),
+        **_PL, height=360
+    )
+    return fig
+
+
+def gauge_chart(value: float, label: str, color: str, max_v: float = 100) -> go.Figure:
+    fig = go.Figure(go.Indicator(
+        mode="gauge+number",
+        value=round(value, 1),
+        title=dict(text=f"<b>{label}</b>", font=dict(size=13, color="#dde4f5")),
+        number=dict(font=dict(size=36, color=color)),
+        gauge=dict(
+            axis=dict(range=[0, max_v], tickwidth=1, tickcolor="rgba(255,255,255,0.10)"),
+            bar=dict(color=color, thickness=0.65),
+            bgcolor="rgba(255,255,255,0.03)",
+            borderwidth=2, bordercolor="rgba(255,255,255,0.06)",
+            steps=[{"range": [0, max_v*0.4],  "color": "rgba(63,255,168,0.08)"},
+                   {"range": [max_v*0.4, max_v*0.7], "color": "rgba(240,192,96,0.08)"},
+                   {"range": [max_v*0.7, max_v], "color": "rgba(255,107,107,0.08)"}],
+            threshold=dict(line=dict(color=color, width=3), thickness=0.8, value=value),
+        ),
+    ))
+    fig.update_layout(**_PL, height=240, margin=dict(l=25, r=25, t=50, b=15))
+    return fig
+
+
+def bar_compare(d1: str, d2: str, labels: list, v1: list, v2: list) -> go.Figure:
+    fig = go.Figure()
+    fig.add_trace(go.Bar(name=d1, y=labels, x=v1, orientation="h",
+                         marker=dict(color="#7c8fff", line=dict(color="#0a0e1a", width=2)),
+                         text=v1, textposition="outside", textfont=dict(color="#7c8fff", size=13)))
+    fig.add_trace(go.Bar(name=d2, y=labels, x=v2, orientation="h",
+                         marker=dict(color="#ff6b6b", line=dict(color="#0a0e1a", width=2)),
+                         text=v2, textposition="outside", textfont=dict(color="#ff6b6b", size=13)))
+    fig.update_layout(
+        title=dict(text="<b>AI Sections Generated</b>", font=dict(size=14, color="#dde4f5"), x=0.5),
+        barmode="group",
+        xaxis=dict(showgrid=True, gridcolor="rgba(255,255,255,0.05)"),
+        yaxis=dict(tickfont=dict(size=12, color="#909cb8")),
+        legend=dict(orientation="h", y=1.1, x=0.5, xanchor="center", bgcolor="rgba(0,0,0,0)"),
+        **_PL, height=320, margin=dict(t=70, b=30)
+    )
+    return fig
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  RENDER HELPERS
+# ─────────────────────────────────────────────────────────────────────────────
+
+def alert(txt: str, kind: str = "info"):
+    kinds = {"info": "al-info", "warn": "al-warn", "ok": "al-ok", "bad": "al-bad", "neon": "al-neon"}
+    icons = {"info": "ℹ️", "warn": "⚠️", "ok": "✅", "bad": "🚫", "neon": "🤖"}
+    cls = kinds.get(kind, "al-info")
+    ico = icons.get(kind, "ℹ️")
+    st.markdown(f'<div class="al {cls}"><span>{ico}</span><span style="color:var(--text);font-size:0.92rem;">{txt}</span></div>', unsafe_allow_html=True)
+
+
+def sec(title: str):
+    st.markdown(f'<div class="sh">{title}</div>', unsafe_allow_html=True)
+
+
+def ollama_badge(online: bool, n: int):
+    if online:
+        return f'<div class="bg bg-m" style="width:100%;box-sizing:border-box;margin-bottom:8px;"><span class="online"></span><strong>Ollama Online</strong>&nbsp;·&nbsp;{n} model(s)</div>'
+    return '<div class="bg bg-c" style="width:100%;box-sizing:border-box;margin-bottom:8px;"><span class="offline"></span><strong>Ollama Offline</strong></div>'
+
+
+def ai_section(content: str):
+    """Render AI output in styled box."""
+    st.markdown(f'<div class="ai-box">{content}</div>', unsafe_allow_html=True)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  PDF EXPORT HELPER
+# ─────────────────────────────────────────────────────────────────────────────
+from io import BytesIO
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
+from reportlab.lib.styles import getSampleStyleSheet
+
+def text_to_pdf_bytes(title: str, content: str):
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(buffer)
+    styles = getSampleStyleSheet()
+
+    story = [Paragraph(title, styles['Title']), Spacer(1, 12)]
+
+    for line in content.split("\n"):
+        if line.strip():
+            story.append(Paragraph(line.replace("<", "&lt;").replace(">", "&gt;"), styles['BodyText']))
+
+    doc.build(story)
+    buffer.seek(0)
+    return buffer.getvalue()
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  MAIN ENTRY
+# ─────────────────────────────────────────────────────────────────────────────
+
+def render_disease_explorer(description=None, precautions=None, medications=None, diets=None, workout=None):
+    """
+    Fully self-contained AI-powered disease explorer.
+    Static datasets (precautions/medications/diets/workout) are accepted for
+    compatibility but NOT used — all responses come from Ollama.
+    """
+
+    inject_css()
+
+    # Ollama check
+    ollama_ok, avail_models = check_ollama()
+
+    # Session state
+    defaults = {
+        "din_model": avail_models[0] if avail_models else DEFAULT_MODELS[0],
+        "din_chat": [],
+        "din_cmp_chat": [],
+        "din_results": {},
+        "din_selected": [],
+    }
+    for k, v in defaults.items():
+        if k not in st.session_state:
+            st.session_state[k] = v
+
+    # Build disease list — handle dict, DataFrame, or None
+    import pandas as pd
+
+    disease_list = []
+    if description is not None:
+        if isinstance(description, dict):
+            disease_list = sorted(description.keys())
+        elif isinstance(description, pd.DataFrame):
+            if "Disease" in description.columns:
+                disease_list = sorted(description["Disease"].dropna().astype(str).unique().tolist())
+            elif not description.empty:
+                disease_list = sorted(description.index.astype(str).unique().tolist())
+
+    # Global fallback list when no dataset is supplied
+    if not disease_list:
+        disease_list = sorted([
+            "Diabetes","Hypertension","Asthma","COPD","Tuberculosis","Pneumonia",
+            "COVID-19","Heart Failure","Coronary Artery Disease","Stroke",
+            "Migraine","Epilepsy","Parkinson Disease","Alzheimer Disease",
+            "Anxiety Disorder","Depression","Bipolar Disorder","Schizophrenia",
+            "Hypothyroidism","Hyperthyroidism","Obesity","PCOS",
+            "Chronic Kidney Disease","Kidney Stones","Liver Cirrhosis","Hepatitis B",
+            "Hepatitis C","GERD","Peptic Ulcer Disease","Crohn Disease",
+            "Ulcerative Colitis","Rheumatoid Arthritis","Osteoarthritis","Gout",
+            "Lupus","Psoriasis","Dengue","Malaria","Typhoid","Cholera",
+            "Breast Cancer","Lung Cancer","Colon Cancer","Leukemia","Lymphoma"
+        ])
+    # ── SIDEBAR ───────────────────────────────────────────────────────────────
+    with st.sidebar:
         st.markdown("""
-            <div class='alert-premium'>
-                <h3 style='margin-top: 0; color: #92400e; display: flex; align-items: center; gap: 0.5em;'>
-                    <span style='font-size: 1.5em;'>⚠️</span>
-                    No Disease Selected
-                </h3>
-                <p style='margin-bottom: 0; color: #78350f; font-size: 1.1em; line-height: 1.6;'>
-                    Please select at least one disease from the sidebar to begin your exploration journey.
-                </p>
-            </div>
-        """, unsafe_allow_html=True)
+        <div class="sb-hd">
+            <h3>🧬 Disease Intelligence</h3>
+            <p style="color:var(--dim);font-size:0.73rem;margin:4px 0 0;font-family:var(--fm);">
+                100% AI · Zero Static Data
+            </p>
+        </div>""", unsafe_allow_html=True)
+
+        st.markdown(ollama_badge(ollama_ok, len(avail_models)), unsafe_allow_html=True)
+
+        if ollama_ok:
+            choices = avail_models or DEFAULT_MODELS
+            st.session_state.din_model = st.selectbox("🤖 AI Model", choices, key="din_model_sel")
+        else:
+            st.markdown("""
+            <div style="font-family:var(--fm);font-size:0.71rem;color:var(--dim);padding:6px 2px;">
+                1. <a href="https://ollama.ai" style="color:var(--gold);">ollama.ai</a><br>
+                2. <code style="color:var(--neon);">ollama serve</code><br>
+                3. <code style="color:var(--neon);">ollama pull llama3.2</code>
+            </div>""", unsafe_allow_html=True)
+            st.session_state.din_model = st.selectbox("Model (offline)", DEFAULT_MODELS, key="din_model_off")
+
+        st.divider()
+
+        st.markdown('<p style="font-family:var(--fm);font-size:0.7rem;letter-spacing:1px;color:var(--dim);text-transform:uppercase;">Select 1–2 Diseases</p>', unsafe_allow_html=True)
+
+        selected = st.multiselect(
+            "Diseases",
+            options=disease_list,
+            default=[],
+            label_visibility="collapsed",
+            help="Select 1 disease for analysis or 2 diseases for comparison"
+        )
+
+        custom_disease = st.text_input(
+            "Or type any disease not listed",
+            placeholder="Example: Huntington Disease"
+        )
+
+        if custom_disease.strip():
+            selected = selected + [custom_disease.strip()]
+
+        st.divider()
+        st.markdown(f'<p style="font-family:var(--fm);font-size:0.7rem;color:var(--dim);">AI-powered · No static data used</p>', unsafe_allow_html=True)
+
+    # ── HERO ─────────────────────────────────────────────────────────────────
+    st.markdown("""
+    <div class="din-hero">
+        <div class="din-title">Disease Intelligence Nexus</div>
+        <div class="din-sub">100% AI-Powered Clinical Analysis · Local Llama · No Static Data · Complete Privacy</div>
+        <div class="din-pills">
+            <span class="din-pill">🤖 Llama AI</span>
+            <span class="din-pill">🔬 Deep Analysis</span>
+            <span class="din-pill">💊 Drug Guide</span>
+            <span class="din-pill">🥗 Nutrition Science</span>
+            <span class="din-pill">⚗️ Research Frontiers</span>
+            <span class="din-pill">🧠 Myth Buster</span>
+            <span class="din-pill">🎓 Quiz</span>
+            <span class="din-pill">🛡️ Prevention</span>
+            <span class="din-pill">🔒 100% Private</span>
+        </div>
+    </div>""", unsafe_allow_html=True)
+
+    # Visible disease selector in main page (prevents sidebar-only selection issues)
+    st.markdown('### 🔍 Select Disease(s)')
+
+    selected = st.multiselect(
+        'Choose 1 disease for analysis or 2 for comparison',
+        options=disease_list,
+        default=selected,
+        key='main_disease_selector'
+    )
+
+    custom_main = st.text_input(
+        'Or enter any disease in the world',
+        placeholder='Example: Huntington Disease, Wilson Disease, Rare Genetic Disorder'
+    )
+
+    if custom_main.strip() and custom_main.strip() not in selected:
+        selected.append(custom_main.strip())
+
+    # ── NO SELECTION ──────────────────────────────────────────────────────────
+    if not selected:
+        alert("👈 &nbsp;<strong>Select or type a disease</strong> in the sidebar to begin. Choose 1 for deep analysis or 2 for head-to-head comparison.", "info")
         return
-    
+
     if len(selected) > 2:
-        st.markdown(f"""
-            <div class='alert-premium' style='background: linear-gradient(135deg, #fee2e2, #fecaca); border-left-color: #dc2626;'>
-                <h3 style='margin-top: 0; color: #991b1b; display: flex; align-items: center; gap: 0.5em;'>
-                    <span style='font-size: 1.5em;'>🚫</span>
-                    Too Many Selections
-                </h3>
-                <p style='margin-bottom: 0; color: #7f1d1d; font-size: 1.1em; line-height: 1.6;'>
-                    Please select a maximum of two diseases. Currently selected: <strong>{len(selected)}</strong>
-                </p>
-            </div>
-        """, unsafe_allow_html=True)
+        alert(f"🚫 Max 2 diseases — you selected {len(selected)}. Please reduce.", "bad")
         return
-    
-    # ========== SINGLE DISEASE VIEW ==========
+
+    model = st.session_state.din_model
+
+    st.markdown(
+        f"<div class='bg bg-n'><strong>Mode:</strong> {'Comparison' if len(selected)==2 else 'Deep Analysis'} · Model: {model}</div>",
+        unsafe_allow_html=True,
+    )
+
+    # ══════════════════════════════════════════════════════════════════════════
+    #  SINGLE DISEASE
+    # ══════════════════════════════════════════════════════════════════════════
     if len(selected) == 1:
         disease = selected[0]
-        
-        # Disease Header
+
+        # Header
         st.markdown(f"""
-            <div class='disease-card-premium' style='background: linear-gradient(135deg, #667eea, #764ba2); 
-            color: white; text-align: center; padding: 3em 2em;'>
-                <h1 style='margin: 0; font-size: 3em; text-shadow: 2px 2px 8px rgba(0,0,0,0.2);'>
-                    {disease}
-                </h1>
-                <p style='margin-top: 1em; font-size: 1.3em; opacity: 0.95;'>
-                    Complete Medical Intelligence Profile
-                </p>
-            </div>
-        """, unsafe_allow_html=True)
-        
-        # Get data (cleaned to remove empty/NULL entries)
-        prec = [p for p in precautions.get(disease, []) if p]
-        meds = [m for m in medications.get(disease, []) if m]
-        diet = [d for d in diets.get(disease, []) if d]
-        work = [w for w in workout.get(disease, []) if w]
-        
-        # Stats Cards
-        stats_data = [
-            (len(prec), 'Precautions', '⚠️', 'blue'),
-            (len(meds), 'Medications', '💊', 'green'),
-            (len(diet), 'Diet Items', '🥗', 'orange'),
-            (len(work), 'Workouts', '🏃', 'pink')
-        ]
-        
-        cols = st.columns(4)
-        for col, (count, label, icon, color) in zip(cols, stats_data):
-            with col:
-                st.markdown(f"""
-                    <div class='stat-card {color}'>
-                        <div class='stat-icon'>{icon}</div>
-                        <h2 class='stat-number'>{count}</h2>
-                        <p class='stat-label'>{label}</p>
-                    </div>
-                """, unsafe_allow_html=True)
-        
-        st.markdown("<br>", unsafe_allow_html=True)
-        
-        # Completeness Score
-        completeness = calculate_completeness(disease)
-        fig_gauge = go.Figure(go.Indicator(
-            mode="gauge+number",
-            value=completeness,
-            domain={'x': [0, 1], 'y': [0, 1]},
-            title={'text': "<b>Information Richness Score</b>", 'font': {'size': 24, 'color': '#1e293b'}},
-            number={'font': {'size': 60, 'color': '#667eea'}, 'suffix': '%'},
-            gauge={
-                'axis': {'range': [0, 100], 'tickwidth': 2, 'tickcolor': "#cbd5e1"},
-                'bar': {'color': "#667eea", 'thickness': 0.75},
-                'bgcolor': "white",
-                'borderwidth': 3,
-                'bordercolor': "#e2e8f0",
-                'steps': [
-                    {'range': [0, 33], 'color': '#fecaca'},
-                    {'range': [33, 66], 'color': '#fde68a'},
-                    {'range': [66, 100], 'color': '#bbf7d0'}
-                ],
-                'threshold': {
-                    'line': {'color': "#667eea", 'width': 6},
-                    'thickness': 0.8,
-                    'value': completeness
-                }
-            }
-        ))
-        fig_gauge.update_layout(
-            paper_bgcolor="white",
-            height=400,
-            margin=dict(l=40, r=40, t=80, b=40)
-        )
-        st.plotly_chart(fig_gauge, use_container_width=True)
+        <div class="dh">
+            <div class="dh-name">{disease}</div>
+            <div class="dh-sub">AI Clinical Intelligence Profile · Powered by {model}</div>
+        </div>""", unsafe_allow_html=True)
 
-        # === Risk Assessment Visualization ===
-        # Calculate risk score
-        max_score = 20  # Example max
-        risk_score = len(prec) * 0.4 + len(meds) * 0.3 + len(diet) * 0.2 + (5 - len(work)) * 0.1
-
-        fig_risk = go.Figure(go.Indicator(
-            mode="gauge+number+delta",
-            value=risk_score,
-            domain={'x':[0,1],'y':[0,1]},
-            title={'text': f"<b>Risk Score - {disease}</b>"},
-            gauge={
-                'axis': {'range':[0,max_score]},
-                'bar': {'color': "#ef4444"},
-                'steps': [
-                    {'range':[0, max_score*0.33], 'color':'#bbf7d0'},
-                    {'range':[max_score*0.33, max_score*0.66], 'color':'#fde68a'},
-                    {'range':[max_score*0.66, max_score], 'color':'#fca5a5'}
-                ]
-            }
-        ))
-        fig_risk.update_layout(
-            paper_bgcolor="white",
-            height=350,
-            margin=dict(l=40, r=40, t=60, b=40)
-        )
-        st.plotly_chart(fig_risk, use_container_width=True)
-        
-        # Content Tabs
-        tab1, tab2, tab3, tab4, tab5 = st.tabs([
-            "📖 Overview",
-            "⚠️ Precautions",
-            "💊 Medications",
-            "🥗 Diet Plan",
-            "📊 Analytics"
+        # Stat tiles (AI call counters)
+        tabs = st.tabs([
+            "🔬 Overview & Pathology",
+            "💊 Treatments & Drugs",
+            "🥗 Lifestyle & Nutrition",
+            "🛡️ Prevention",
+            "💉 Drug Reference",
+            "🚀 Research Frontiers",
+            "🎓 Knowledge Quiz",
+            "🧠 Myth Buster",
+            "🩺 Personalized Plan",
+            "💬 Ask AI"
         ])
-        
-        with tab1:
-            st.markdown("<h3 style='color:#0ea5e9;'>📖 Complete Disease Description Table (Search & Scroll)</h3>", unsafe_allow_html=True)
 
-            # Create a clean dataframe with all diseases and their descriptions
-            disease_description_df = pd.DataFrame({
-                "Disease": [
-                    "Fungal infection", "Allergy", "GERD", "Chronic cholestasis", "Drug Reaction", "Peptic ulcer disease",
-                    "AIDS", "Diabetes", "Gastroenteritis", "Bronchial Asthma", "Hypertension", "Migraine",
-                    "Cervical spondylosis", "Paralysis (brain hemorrhage)", "Jaundice", "Malaria", "Chicken pox",
-                    "Dengue", "Typhoid", "Hepatitis A", "Hepatitis B", "Hepatitis C", "Hepatitis D", "Hepatitis E",
-                    "Alcoholic hepatitis", "Tuberculosis", "Common Cold", "Pneumonia", "Dimorphic hemmorhoids(piles)",
-                    "Heart attack", "Varicose veins", "Hypothyroidism", "Hyperthyroidism", "Hypoglycemia",
-                    "Osteoarthristis", "Arthritis", "(Vertigo) Paroxysmal Positional Vertigo", "Acne",
-                    "Urinary tract infection", "Psoriasis", "Impetigo"
-                ],
-                "Description": [
-                    "Fungal infection is a common skin condition caused by fungi that thrive in warm, moist areas.",
-                    "Allergy is an immune system reaction to a substance that is typically harmless.",
-                    "GERD (Gastroesophageal Reflux Disease) is a digestive disorder where stomach acid flows back into the esophagus.",
-                    "Chronic cholestasis is a condition where bile flow from the liver slows or stops.",
-                    "Drug Reaction occurs when the body reacts adversely to certain medications.",
-                    "Peptic ulcer disease involves sores that develop on the lining of the stomach or duodenum.",
-                    "AIDS (Acquired Immunodeficiency Syndrome) weakens the immune system caused by HIV.",
-                    "Diabetes is a chronic condition that affects how the body turns food into energy.",
-                    "Gastroenteritis is an inflammation of the stomach and intestines causing diarrhea and vomiting.",
-                    "Bronchial Asthma is a respiratory condition characterized by airway inflammation and difficulty breathing.",
-                    "Hypertension, or high blood pressure, increases the risk of heart disease and stroke.",
-                    "Migraine is a type of headache that often involves severe pain, nausea, and light sensitivity.",
-                    "Cervical spondylosis is a degenerative condition affecting the neck bones and discs.",
-                    "Paralysis (brain hemorrhage) occurs due to bleeding in the brain affecting movement.",
-                    "Jaundice causes yellowing of the skin due to increased bilirubin levels.",
-                    "Malaria is a mosquito-borne infectious disease causing fever and chills.",
-                    "Chicken pox is a highly contagious viral infection causing itchy blisters on the skin.",
-                    "Dengue is a mosquito-borne viral infection causing fever, rash, and joint pain.",
-                    "Typhoid is a bacterial infection that causes high fever, weakness, and abdominal pain.",
-                    "Hepatitis A is a viral liver disease spread through contaminated food or water.",
-                    "Hepatitis B is a viral infection that affects the liver and can become chronic.",
-                    "Hepatitis C is a viral infection that leads to liver inflammation and damage.",
-                    "Hepatitis D is a liver infection occurring only with hepatitis B infection.",
-                    "Hepatitis E is a viral infection causing liver inflammation, often spread via water.",
-                    "Alcoholic hepatitis is inflammation of the liver due to excessive alcohol use.",
-                    "Tuberculosis is a bacterial infection that primarily affects the lungs.",
-                    "Common Cold is a viral infection causing sneezing, sore throat, and congestion.",
-                    "Pneumonia is an infection that inflames air sacs in one or both lungs.",
-                    "Dimorphic hemorrhoids (piles) cause swollen veins in the rectum or anus.",
-                    "Heart attack occurs when blood flow to the heart is blocked.",
-                    "Varicose veins are enlarged, twisted veins that appear under the skin.",
-                    "Hypothyroidism is a condition where the thyroid gland doesn't produce enough hormones.",
-                    "Hyperthyroidism is a condition where the thyroid gland produces too many hormones.",
-                    "Hypoglycemia is low blood sugar that can cause shaking, confusion, or fainting.",
-                    "Osteoarthritis is a degenerative joint disease causing pain and stiffness.",
-                    "Arthritis is inflammation of joints leading to pain and reduced motion.",
-                    "(Vertigo) Paroxysmal Positional Vertigo causes dizziness when changing head position.",
-                    "Acne is a skin condition caused by clogged hair follicles with oil and dead skin.",
-                    "Urinary tract infection is an infection in any part of the urinary system.",
-                    "Psoriasis is a chronic skin condition that speeds up skin cell growth.",
-                    "Impetigo is a highly contagious bacterial skin infection."
-                ]
-            })
-
-            # Add a search box
-            search_query = st.text_input("🔍 Search Disease", "", placeholder="Type a disease name...")
-
-            # Filter the dataframe based on search query
-            if search_query:
-                filtered_df = disease_description_df[
-                    disease_description_df["Disease"].str.contains(search_query, case=False, na=False)
-                ]
+        # ── TAB 0: OVERVIEW ──────────────────────────────────────────────────
+        with tabs[0]:
+            sec("🔬 AI Clinical Overview")
+            if not ollama_ok:
+                alert("Ollama not running. Start with <code>ollama serve</code>", "warn")
             else:
-                filtered_df = disease_description_df
-
-            # Display the scrollable table
-            st.dataframe(
-                filtered_df,
-                use_container_width=True,
-                height=500
-            )
-            
-            # Quick Summary Cards
-            st.markdown("### 📋 Quick Summary")
-            summary_cols = st.columns(2)
-            
-            with summary_cols[0]:
-                st.markdown(f"""
-                    <div class='content-section' style='border-left-color: #10b981;'>
-                        <h4 style='color: #10b981; margin-top: 0;'>🎯 Total Recommendations</h4>
-                        <p style='font-size: 2.5em; font-weight: 800; color: #10b981; margin: 0.3em 0;'>
-                            {len(prec) + len(meds) + len(diet) + len(work)}
-                        </p>
-                        <p style='color: #64748b; margin: 0;'>Combined guidance items</p>
-                    </div>
-                """, unsafe_allow_html=True)
-            
-            with summary_cols[1]:
-                richness = "Comprehensive" if completeness >= 75 else "Moderate" if completeness >= 50 else "Basic"
-                color = "#10b981" if completeness >= 75 else "#f59e0b" if completeness >= 50 else "#ef4444"
-                st.markdown(f"""
-                    <div class='content-section' style='border-left-color: {color};'>
-                        <h4 style='color: {color}; margin-top: 0;'>📊 Information Level</h4>
-                        <p style='font-size: 2em; font-weight: 800; color: {color}; margin: 0.3em 0;'>
-                            {richness}
-                        </p>
-                        <p style='color: #64748b; margin: 0;'>{completeness:.1f}% complete profile</p>
-                    </div>
-                """, unsafe_allow_html=True)
-            
-            # Workout recommendations
-            if work is not None and len(work) > 0:
-                st.markdown(f"""
-                    <div class='content-section' style='border-left-color: #ec4899;'>
-                        <h4 style='color: #ec4899; margin-top: 0; display: flex; align-items: center; gap: 0.5em;'>
-                            <span style='font-size: 1.3em;'>🏃</span> Recommended Physical Activities
-                        </h4>
-                        <div style='display: flex; flex-wrap: wrap; gap: 0.8em; margin-top: 1em;'>
-                """, unsafe_allow_html=True)
-                
-                for item in work:
-                    st.markdown(f"""
-                        <div style='background: linear-gradient(135deg, #ec4899, #db2777); color: white; 
-                        padding: 0.6em 1.2em; border-radius: 25px; font-weight: 600; 
-                        box-shadow: 0 4px 15px rgba(236, 72, 153, 0.3);'>
-                            {item}
-                        </div>
-                    """, unsafe_allow_html=True)
-                
-                st.markdown("</div></div>", unsafe_allow_html=True)
-        
-        with tab2:
-            st.markdown("<h3 class='section-header-premium' style='color: #0ea5e9;'><span>⚠️</span> Safety Precautions</h3>", unsafe_allow_html=True)
-            
-            if prec is not None and len(prec) > 0:
-                for item in prec:
-                    st.markdown(f"""
-                        <div class="light-box" style="--box-color:#0ea5e9;">
-                            {item}
-                        </div>
-                    """, unsafe_allow_html=True)
-        
-        with tab3:
-            st.markdown("<h3 class='section-header-premium' style='color: #10b981;'><span>💊</span> Medications & Treatments</h3>", unsafe_allow_html=True)
-            
-            if meds is not None and len(meds) > 0:
-                for idx, item in enumerate(meds, 1):
-                    st.markdown(f"""
-                        <div class='premium-list-item' style='border-left-color: #10b981; --color-start: #10b981; --color-end: #059669;'>
-                            <div class='item-number'>{idx}</div>
-                            <div style='flex: 1; font-size: 1.05em; line-height: 1.6;'>{item}</div>
-                        </div>
-                    """, unsafe_allow_html=True)
-        
-        with tab4:
-            st.markdown("<h3 class='section-header-premium' style='color: #f59e0b;'><span>🥗</span> Dietary Recommendations</h3>", unsafe_allow_html=True)
-            
-            if diet is not None and len(diet) > 0:
-                for idx, item in enumerate(diet, 1):
-                    st.markdown(f"""
-                        <div class='premium-list-item' style='border-left-color: #f59e0b; --color-start: #f59e0b; --color-end: #d97706;'>
-                            <div class='item-number'>{idx}</div>
-                            <div style='flex: 1; font-size: 1.05em; line-height: 1.6;'>{item}</div>
-                        </div>
-                    """, unsafe_allow_html=True)
-        
-        with tab5:
-            st.markdown("<h3 class='section-header-premium' style='color: #667eea;'><span>📊</span> Visual Analytics</h3>", unsafe_allow_html=True)
-            
-            # Radar Chart
-            data_counts = [len(prec), len(meds), len(diet), len(work)]
-            # --- Place risk gauge above radar chart ---
-            # (Already placed above tabs for prominence.)
-            radar_fig = create_radar_chart(disease, data_counts)
-            st.plotly_chart(radar_fig, use_container_width=True)
-            
-            # Distribution Chart
-            if sum(data_counts) > 0:
-                col1, col2 = st.columns(2)
-                
-                with col1:
-                    # Pie Chart
-                    fig_pie = go.Figure(data=[go.Pie(
-                        labels=['Precautions', 'Medications', 'Diet', 'Workouts'],
-                        values=data_counts,
-                        hole=0.45,
-                        marker=dict(
-                            colors=['#0ea5e9', '#10b981', '#f59e0b', '#ec4899'],
-                            line=dict(color='white', width=4)
-                        ),
-                        textinfo='label+percent',
-                        textfont=dict(size=13, weight='bold'),
-                        hovertemplate='<b>%{label}</b><br>Count: %{value}<br>%{percent}<extra></extra>'
-                    )])
-                    
-                    fig_pie.update_layout(
-                        title=dict(
-                            text='<b>Distribution</b>',
-                            font=dict(size=18, color='#1e293b'),
-                            x=0.5,
-                            xanchor='center'
-                        ),
-                        paper_bgcolor='white',
-                        height=450,
-                        annotations=[dict(
-                            text=f'<b>{sum(data_counts)}</b><br>Total',
-                            x=0.5, y=0.5,
-                            font_size=20,
-                            font_color='#667eea',
-                            showarrow=False
-                        )]
+                k = f"ov_{disease}"
+                if st.button(f"🚀 Generate Clinical Overview of {disease}", key="btn_ov", type="primary"):
+                    placeholder = st.empty()
+                    with st.spinner(f"🧠 {model} analyzing {disease}..."):
+                        st.session_state.din_results[k] = ollama_live_stream(
+                            f"Provide a COMPREHENSIVE clinical deep-dive on {disease}",
+                            MEDICAL_SYSTEM,
+                            model,
+                            placeholder
+                        )
+                if k in st.session_state.din_results:
+                    ai_section(st.session_state.din_results[k])
+                    st.download_button("💾 Download", st.session_state.din_results[k],
+                                       f"{disease}_Overview.txt", key="dl_ov")
+                    st.download_button(
+                        "📄 Download PDF",
+                        text_to_pdf_bytes(disease, st.session_state.din_results[k]),
+                        f"{disease}.pdf",
+                        mime="application/pdf",
+                        key=f"pdf_{k}"
                     )
-                    
-                    st.plotly_chart(fig_pie, use_container_width=True)
-                
-                with col2:
-                    # Bar Chart
-                    fig_bar = go.Figure(data=[go.Bar(
-                        y=['Precautions', 'Medications', 'Diet', 'Workouts'],
-                        x=data_counts,
-                        orientation='h',
-                        marker=dict(
-                            color=['#0ea5e9', '#10b981', '#f59e0b', '#ec4899'],
-                            line=dict(color='white', width=2)
-                        ),
-                        text=data_counts,
-                        textposition='outside',
-                        textfont=dict(size=15, weight='bold'),
-                        hovertemplate='<b>%{y}</b><br>Items: %{x}<extra></extra>'
-                    )])
-                    
-                    fig_bar.update_layout(
-                        title=dict(
-                            text='<b>Item Count</b>',
-                            font=dict(size=18, color='#1e293b'),
-                            x=0.5,
-                            xanchor='center'
-                        ),
-                        height=450,
-                        paper_bgcolor='white',
-                        plot_bgcolor='rgba(248, 250, 252, 0.5)',
-                        xaxis=dict(showgrid=True, gridcolor='#e2e8f0'),
-                        yaxis=dict(tickfont=dict(size=12, weight='bold')),
-                        margin=dict(t=60, b=40)
+
+        # ── TAB 1: TREATMENTS ────────────────────────────────────────────────
+        with tabs[1]:
+            sec("💊 Evidence-Based Treatment Guide")
+            if not ollama_ok:
+                alert("Ollama not running.", "warn")
+            else:
+                k = f"tx_{disease}"
+                if st.button(f"💊 Generate Treatment Guide for {disease}", key="btn_tx", type="primary"):
+                    with st.spinner("🧬 Generating treatment protocols..."):
+                        st.session_state.din_results[k] = ai_treatment(disease, model)
+                if k in st.session_state.din_results:
+                    ai_section(st.session_state.din_results[k])
+                    st.download_button("💾 Download", st.session_state.din_results[k],
+                                       f"{disease}_Treatment.txt", key="dl_tx")
+                    st.download_button(
+                        "📄 Download PDF",
+                        text_to_pdf_bytes(disease, st.session_state.din_results[k]),
+                        f"{disease}.pdf",
+                        mime="application/pdf",
+                        key=f"pdf_{k}"
                     )
-                    
-                    st.plotly_chart(fig_bar, use_container_width=True)
-    
-    # ========== COMPARISON VIEW ==========
-    elif len(selected) == 2:
-        d1, d2 = selected
 
-        # Gather numeric data for both diseases (cleaned to remove empty/NULL entries)
-        prec1 = [p for p in precautions.get(d1, []) if p]
-        prec2 = [p for p in precautions.get(d2, []) if p]
+        # ── TAB 2: LIFESTYLE ─────────────────────────────────────────────────
+        with tabs[2]:
+            sec("🥗 Lifestyle, Nutrition & Exercise")
+            if not ollama_ok:
+                alert("Ollama not running.", "warn")
+            else:
+                k = f"ls_{disease}"
+                if st.button(f"🥗 Generate Lifestyle Guide for {disease}", key="btn_ls", type="primary"):
+                    with st.spinner("🌿 Building nutrition & exercise protocols..."):
+                        st.session_state.din_results[k] = ai_lifestyle(disease, model)
+                if k in st.session_state.din_results:
+                    ai_section(st.session_state.din_results[k])
+                    st.download_button("💾 Download", st.session_state.din_results[k],
+                                       f"{disease}_Lifestyle.txt", key="dl_ls")
+                    st.download_button(
+                        "📄 Download PDF",
+                        text_to_pdf_bytes(disease, st.session_state.din_results[k]),
+                        f"{disease}.pdf",
+                        mime="application/pdf",
+                        key=f"pdf_{k}"
+                    )
 
-        med1 = [m for m in medications.get(d1, []) if m]
-        med2 = [m for m in medications.get(d2, []) if m]
+        # ── TAB 3: PREVENTION ────────────────────────────────────────────────
+        with tabs[3]:
+            sec("🛡️ Prevention & Screening Guide")
+            if not ollama_ok:
+                alert("Ollama not running.", "warn")
+            else:
+                k = f"pv_{disease}"
+                if st.button(f"🛡️ Generate Prevention Guide for {disease}", key="btn_pv", type="primary"):
+                    with st.spinner("🌿 Building prevention strategy..."):
+                        st.session_state.din_results[k] = ai_prevention(disease, model)
+                if k in st.session_state.din_results:
+                    ai_section(st.session_state.din_results[k])
+                    st.download_button("💾 Download", st.session_state.din_results[k],
+                                       f"{disease}_Prevention.txt", key="dl_pv")
+                    st.download_button(
+                        "📄 Download PDF",
+                        text_to_pdf_bytes(disease, st.session_state.din_results[k]),
+                        f"{disease}.pdf",
+                        mime="application/pdf",
+                        key=f"pdf_{k}"
+                    )
 
-        diet1 = [d for d in diets.get(d1, []) if d]
-        diet2 = [d for d in diets.get(d2, []) if d]
+        # ── TAB 4: DRUG REFERENCE ────────────────────────────────────────────
+        with tabs[4]:
+            sec("💉 Complete Drug Reference Guide")
+            alert("Drug information is for educational purposes only. Always consult a licensed pharmacist or physician.", "warn")
+            if not ollama_ok:
+                alert("Ollama not running.", "warn")
+            else:
+                k = f"dr_{disease}"
+                if st.button(f"💉 Generate Drug Guide for {disease}", key="btn_dr", type="primary"):
+                    with st.spinner("💊 Compiling drug reference..."):
+                        st.session_state.din_results[k] = ai_drug_guide(disease, model)
+                if k in st.session_state.din_results:
+                    ai_section(st.session_state.din_results[k])
+                    st.download_button("💾 Download", st.session_state.din_results[k],
+                                       f"{disease}_DrugGuide.txt", key="dl_dr")
+                    st.download_button(
+                        "📄 Download PDF",
+                        text_to_pdf_bytes(disease, st.session_state.din_results[k]),
+                        f"{disease}.pdf",
+                        mime="application/pdf",
+                        key=f"pdf_{k}"
+                    )
 
-        work1 = [w for w in workout.get(d1, []) if w]
-        work2 = [w for w in workout.get(d2, []) if w]
+        # ── TAB 5: RESEARCH ──────────────────────────────────────────────────
+        with tabs[5]:
+            sec("🚀 Research Frontiers & Emerging Therapies")
+            if not ollama_ok:
+                alert("Ollama not running.", "warn")
+            else:
+                k = f"rs_{disease}"
+                if st.button(f"🚀 Generate Research Frontiers for {disease}", key="btn_rs", type="primary"):
+                    with st.spinner("🔭 Scanning research horizon..."):
+                        st.session_state.din_results[k] = ai_research_frontiers(disease, model)
+                if k in st.session_state.din_results:
+                    ai_section(st.session_state.din_results[k])
+                    st.download_button("💾 Download", st.session_state.din_results[k],
+                                       f"{disease}_Research.txt", key="dl_rs")
+                    st.download_button(
+                        "📄 Download PDF",
+                        text_to_pdf_bytes(disease, st.session_state.din_results[k]),
+                        f"{disease}.pdf",
+                        mime="application/pdf",
+                        key=f"pdf_{k}"
+                    )
 
-        # Compute numeric risk scores
-        max_score = 20
-        risk_score1 = len(prec1) * 0.4 + len(med1) * 0.3 + len(diet1) * 0.2 + (5 - len(work1)) * 0.1
-        risk_score2 = len(prec2) * 0.4 + len(med2) * 0.3 + len(diet2) * 0.2 + (5 - len(work2)) * 0.1
+        # ── TAB 6: QUIZ ──────────────────────────────────────────────────────
+        with tabs[6]:
+            sec("🎓 Medical Knowledge Quiz")
+            alert(f"Test your knowledge about <strong>{disease}</strong> with an AI-generated quiz.", "neon")
+            if not ollama_ok:
+                alert("Ollama not running.", "warn")
+            else:
+                k = f"qz_{disease}"
+                if st.button(f"🎲 Generate Quiz on {disease}", key="btn_qz", type="primary"):
+                    with st.spinner("📝 Generating questions..."):
+                        st.session_state.din_results[k] = ai_quiz(disease, model)
+                if k in st.session_state.din_results:
+                    ai_section(st.session_state.din_results[k])
 
-        # Determine which disease has higher risk score
-        if risk_score1 > risk_score2:
-            riskier = d1
-            color = "#ef4444"
-            order = [(d1, risk_score1, prec1, med1, diet1, work1), (d2, risk_score2, prec2, med2, diet2, work2)]
-        elif risk_score2 > risk_score1:
-            riskier = d2
-            color = "#ef4444"
-            order = [(d2, risk_score2, prec2, med2, diet2, work2), (d1, risk_score1, prec1, med1, diet1, work1)]
-        else:
-            riskier = None
-            color = "#f59e0b"
-            order = [(d1, risk_score1, prec1, med1, diet1, work1), (d2, risk_score2, prec2, med2, diet2, work2)]
+        # ── TAB 7: MYTHS ─────────────────────────────────────────────────────
+        with tabs[7]:
+            sec("🧠 Myth Buster — Evidence vs. Misconception")
+            if not ollama_ok:
+                alert("Ollama not running.", "warn")
+            else:
+                k = f"my_{disease}"
+                if st.button(f"💥 Bust Myths About {disease}", key="btn_my", type="primary"):
+                    with st.spinner("🔬 Analyzing myths..."):
+                        st.session_state.din_results[k] = ai_myth_buster(disease, model)
+                if k in st.session_state.din_results:
+                    ai_section(st.session_state.din_results[k])
 
-        # Comparison Header: Only show diseases and Higher Risk indicator, no "Disease VS Description" or description comparison
+        # ── TAB 8: PERSONAL PLAN ─────────────────────────────────────────────
+        with tabs[8]:
+            sec("🩺 Personalized AI Treatment Plan")
+            alert("Fill in your profile for a plan tailored to your specific situation.", "info")
+
+            c1, c2, c3 = st.columns(3)
+            with c1:
+                age = st.number_input("Age", 1, 120, 35, key="pp_age_din")
+            with c2:
+                gender = st.selectbox("Gender", ["Male", "Female", "Non-binary", "Prefer not to say"], key="pp_gen_din")
+            with c3:
+                severity = st.selectbox("Severity", ["Mild", "Moderate", "Severe", "Critical"], key="pp_sev_din")
+            conditions = st.text_input("Other conditions (comma-separated)", placeholder="e.g. Hypertension, Diabetes", key="pp_cond_din")
+
+            if not ollama_ok:
+                alert("Ollama not running.", "warn")
+            else:
+                k = f"pp_{disease}_{age}_{gender}_{severity}"
+                if st.button("🩺 Generate My Personal Plan", key="btn_pp", type="primary"):
+                    with st.spinner("🧬 Building personalized plan..."):
+                        st.session_state.din_results[k] = ai_personal_plan(disease, age, gender, severity, conditions, model)
+                if k in st.session_state.din_results:
+                    ai_section(st.session_state.din_results[k])
+                    st.download_button("💾 Download", st.session_state.din_results[k],
+                                       f"{disease}_PersonalPlan.txt", key="dl_pp")
+                    st.download_button(
+                        "📄 Download PDF",
+                        text_to_pdf_bytes(disease, st.session_state.din_results[k]),
+                        f"{disease}.pdf",
+                        mime="application/pdf",
+                        key=f"pdf_{k}"
+                    )
+
+        # ── TAB 9: CHAT ──────────────────────────────────────────────────────
+        with tabs[9]:
+            sec("💬 AI Medical Consultation")
+            if not ollama_ok:
+                alert("Ollama not running.", "warn")
+            else:
+                for msg in st.session_state.din_chat:
+                    if msg["r"] == "user":
+                        st.markdown(f'<div class="chat-lbl">You</div><div class="chat-u">{msg["t"]}</div>', unsafe_allow_html=True)
+                    else:
+                        st.markdown(f'<div class="chat-lbl">🤖 {model}</div><div class="chat-a">{msg["t"]}</div>', unsafe_allow_html=True)
+
+                q = st.text_input(f"Ask about {disease}...", placeholder=f"e.g. What are early signs of {disease}?", key="din_chat_q")
+                c1, c2 = st.columns([1, 5])
+                with c1:
+                    if st.button("Send", key="din_chat_send", type="primary") and q.strip():
+                        with st.spinner("🤔 Thinking..."):
+                            ans = ai_chat(q, disease, st.session_state.din_chat, model)
+                        st.session_state.din_chat.extend([{"r": "user", "t": q}, {"r": "ai", "t": ans}])
+                        st.rerun()
+                with c2:
+                    if st.button("🗑️ Clear Chat", key="din_chat_clear"):
+                        st.session_state.din_chat = []
+                        st.rerun()
+
+    # ══════════════════════════════════════════════════════════════════════════
+    #  COMPARISON VIEW
+    # ══════════════════════════════════════════════════════════════════════════
+    else:
+        d1, d2 = selected[0], selected[1]
+
+        # Comparison hero
         st.markdown(f"""
-            <div class='comparison-header'>
-                <h1 style='color: white; margin: 0; font-size: 2.5em; text-shadow: 2px 2px 8px rgba(0,0,0,0.2);'>
-                    ⚖️ Disease Risk Comparison
-                </h1>
-                <div style='margin-top: 1.3em; font-size: 1.5em; font-weight: 600;'>
-                    <span style='color: white;'>{order[0][0]}</span>
-                    <span class='vs-divider'>VS</span>
-                    <span style='color: white;'>{order[1][0]}</span>
-                </div>
-                <div style='margin-top:2em;'>
-        """, unsafe_allow_html=True)
-        if riskier:
-            st.markdown(
-                f"""<div style='display:inline-block; background:{color}; color:white; 
-                font-size:1.2em; font-weight:700; padding:0.7em 1.8em; border-radius:30px; 
-                box-shadow:0 2px 12px {color}66; margin-bottom:1em;'>
-                <span style='font-size:1.3em;'>🛑</span> Higher Risk: {riskier}
-                </div>""",
-                unsafe_allow_html=True
-            )
-        else:
-            st.markdown(
-                f"""<div style='display:inline-block; background:{color}; color:white;
-                font-size:1.2em; font-weight:700; padding:0.7em 1.8em; border-radius:30px;
-                box-shadow:0 2px 12px {color}66; margin-bottom:1em;'>
-                <span style='font-size:1.3em;'>⚠️</span> Both diseases have equal risk
-                </div>""",
-                unsafe_allow_html=True
-            )
-        st.markdown("</div></div>", unsafe_allow_html=True)
-
-        # Show Gauge Indicators for both (prominently, higher risk on the left)
-        col1, col2 = st.columns(2)
-        for i, col in enumerate([col1, col2]):
-            name, score, _, _, _, _ = order[i]
-            with col:
-                fg_color = "#667eea" if i == 0 else "#ec4899"
-                fig_gauge = go.Figure(go.Indicator(
-                    mode="gauge+number",
-                    value=score,
-                    domain={'x': [0, 1], 'y': [0, 1]},
-                    title={'text': f"<b>Risk Score - {name}</b>", 'font': {'size': 21, 'color': '#1e293b'}},
-                    number={'font': {'size': 48, 'color': fg_color}},
-                    gauge={
-                        'axis': {'range': [0, max_score], 'tickwidth': 2, 'tickcolor': "#cbd5e1"},
-                        'bar': {'color': "#ef4444"},
-                        'bgcolor': "white",
-                        'borderwidth': 3,
-                        'bordercolor': "#e2e8f0",
-                        'steps': [
-                            {'range': [0, max_score*0.33], 'color': '#bbf7d0'},
-                            {'range': [max_score*0.33, max_score*0.66], 'color': '#fde68a'},
-                            {'range': [max_score*0.66, max_score], 'color': '#fca5a5'}
-                        ],
-                        'threshold': {
-                            'line': {'color': "#ef4444", 'width': 6},
-                            'thickness': 0.8,
-                            'value': score
-                        }
-                    }
-                ))
-                fig_gauge.update_layout(
-                    paper_bgcolor="white",
-                    height=280,
-                    margin=dict(l=20, r=20, t=60, b=30)
-                )
-                st.plotly_chart(fig_gauge, use_container_width=True)
-
-        st.markdown("<br>", unsafe_allow_html=True)
-
-        # Stacked bar chart of category-wise risk contributions (numeric only)
-        categories = ['Precautions', 'Medications', 'Diet', 'Workouts']
-        contribs = []
-        for _, _, prec, med, diet, work in order:
-            contribs.append([len(prec) * 0.4, len(med) * 0.3, len(diet) * 0.2, (5 - len(work)) * 0.1])
-        colors_risk = ['#ef4444', '#fde68a', '#bbf7d0', '#fca5a5']
-        fig_stacked = go.Figure()
-        for i, (name, _, _, _, _, _) in enumerate(order):
-            fig_stacked.add_trace(go.Bar(
-                name=name,
-                y=categories,
-                x=contribs[i],
-                orientation='h',
-                marker=dict(color=colors_risk, line=dict(color='white', width=2), opacity=1.0 if i == 0 else 0.7),
-                text=[f"{v:.2f}" for v in contribs[i]],
-                textposition='outside',
-                hovertemplate="%{y}: %{x:.2f}<extra></extra>",
-            ))
-        fig_stacked.update_layout(
-            barmode='group',
-            title="<b>Risk Contribution by Category</b>",
-            height=350,
-            paper_bgcolor='white',
-            plot_bgcolor='rgba(248, 250, 252, 0.5)',
-            xaxis=dict(title="Risk Contribution", gridcolor='#e2e8f0'),
-            yaxis=dict(tickfont=dict(size=13)),
-            legend=dict(orientation='h', y=1.08, x=0.5, xanchor='center'),
-            margin=dict(t=60, b=30)
-        )
-        st.plotly_chart(fig_stacked, use_container_width=True)
-
-        # Heatmap of risk levels (numeric only)
-        risk_matrix = contribs
-        fig_heat = go.Figure(data=go.Heatmap(
-            z=risk_matrix,
-            x=categories,
-            y=[order[0][0], order[1][0]],
-            colorscale=[ [0, '#bbf7d0'], [0.5, '#fde68a'], [1, '#ef4444'] ],
-            colorbar=dict(title="Risk"),
-            hovertemplate="Disease: %{y}<br>Category: %{x}<br>Risk: %{z:.2f}<extra></extra>"
-        ))
-        fig_heat.update_layout(
-            title="<b>Category Risk Level Heatmap</b>",
-            height=260,
-            xaxis=dict(side='top'),
-            paper_bgcolor='white',
-            margin=dict(t=45, b=25)
-        )
-        st.plotly_chart(fig_heat, use_container_width=True)
-
-        # Radar charts side by side (numeric counts only)
-        st.markdown("### 📡 Recommendation Profile Radar")
-        colr1, colr2 = st.columns(2)
-        for i, col in enumerate([colr1, colr2]):
-            name, _, prec, med, diet, work = order[i]
-            data = [len(prec), len(med), len(diet), len(work)]
-            with col:
-                radar = create_radar_chart(name, data)
-                st.plotly_chart(radar, use_container_width=True)
-    
-    # ========== FOOTER ==========
-    st.markdown("<br><br>", unsafe_allow_html=True)
-    
-    st.markdown("""
-        <div class='footer-premium'>
-            <h3 style='margin: 0; color: white; font-size: 2em;'>🔬 Disease Intelligence Hub</h3>
-            <p style='margin: 1em 0; opacity: 0.9; font-size: 1.1em;'>
-                Advanced Medical Information System | Powered by Smart Analytics
-            </p>
-            <div style='margin-top: 2em; padding-top: 2em; border-top: 1px solid rgba(255,255,255,0.2);'>
-                <p style='margin: 0; opacity: 0.75; font-size: 0.95em;'>
-                    📊 Visual Analytics • 🔍 Deep Insights • ⚖️ Intelligent Comparison • 💾 Data Export
-                </p>
-                <p style='margin: 1em 0 0 0; opacity: 0.6; font-size: 0.85em;'>
-                    © 2024 Medical Knowledge System | Educational & Research Use Only
-                </p>
+        <div class="cmp-wrap">
+            <div style="font-family:var(--fm);font-size:0.67rem;letter-spacing:2.5px;color:var(--dim);text-transform:uppercase;margin-bottom:14px;">
+                AI-Powered Disease Comparison Engine
             </div>
-        </div>
-    """, unsafe_allow_html=True)
-    
-    # Medical Disclaimer
-    st.markdown("""
-        <div style='background: linear-gradient(135deg, #fef3c7, #fde68a); border-left: 6px solid #f59e0b; 
-        border-radius: 20px; padding: 2em; margin-top: 2em; box-shadow: 0 8px 30px rgba(245, 158, 11, 0.15);'>
-            <h4 style='color: #92400e; margin: 0 0 1em 0; font-size: 1.3em; display: flex; align-items: center; gap: 0.5em;'>
-                <span style='font-size: 1.5em;'>⚠️</span> Medical Disclaimer
-            </h4>
-            <p style='color: #78350f; margin: 0; line-height: 1.8; font-size: 1.05em;'>
-                <strong>Important Notice:</strong> This disease explorer provides educational information only 
-                and should not replace professional medical advice, diagnosis, or treatment. Always consult 
-                qualified healthcare providers for medical concerns. The information presented here is for 
-                reference purposes and may not reflect the most current medical research. Never disregard 
-                professional medical advice or delay seeking treatment based on information from this tool.
-            </p>
-        </div>
-    """, unsafe_allow_html=True)
+            <div style="font-family:var(--fd);font-size:clamp(1.4rem,3vw,2.6rem);font-weight:900;font-style:italic;">
+                <span class="split-l">{d1}</span>
+                <span class="vs-tag">VS</span>
+                <span class="split-r">{d2}</span>
+            </div>
+            <div style="margin-top:14px;font-family:var(--fm);font-size:0.76rem;color:var(--dim);">
+                Both analyses powered entirely by {model} · No static data
+            </div>
+        </div>""", unsafe_allow_html=True)
 
+        ctabs = st.tabs([
+            "🤖 AI Deep Comparison",
+            "🔬 Side-by-Side Overview",
+            "💊 Treatment Comparison",
+            "🥗 Lifestyle Comparison",
+            "💬 Ask AI"
+        ])
 
+        # ── CMP TAB 0: AI COMPARISON ─────────────────────────────────────────
+        with ctabs[0]:
+            sec("🤖 AI Master Comparison")
+            if not ollama_ok:
+                alert("Ollama not running.", "warn")
+            else:
+                k = f"cmp_{d1}_{d2}"
+                if st.button(f"🚀 Generate Full AI Comparison: {d1} vs {d2}", key="btn_cmp", type="primary"):
+                    with st.spinner(f"🧠 {model} performing deep clinical comparison..."):
+                        st.session_state.din_results[k] = ai_comparison(d1, d2, model)
+                if k in st.session_state.din_results:
+                    ai_section(st.session_state.din_results[k])
+                    st.download_button("💾 Download Comparison",
+                                       st.session_state.din_results[k],
+                                       f"{d1}_vs_{d2}_Comparison.txt", key="dl_cmp")
+                    st.download_button(
+                        "📄 Download Comparison PDF",
+                        text_to_pdf_bytes(f"{d1} vs {d2}", st.session_state.din_results[k]),
+                        f"{d1}_vs_{d2}.pdf",
+                        mime="application/pdf",
+                        key=f"pdf_cmp_{d1}_{d2}"
+                    )
 
+        # ── CMP TAB 1: SIDE-BY-SIDE OVERVIEW ────────────────────────────────
+        with ctabs[1]:
+            sec("🔬 Side-by-Side Clinical Overview")
+            if not ollama_ok:
+                alert("Ollama not running.", "warn")
+            else:
+                col_a, col_b = st.columns(2)
+                for col, disease, btn_key, k_prefix, clr_cls in [
+                    (col_a, d1, "btn_ov1", "ov1", "split-l"),
+                    (col_b, d2, "btn_ov2", "ov2", "split-r"),
+                ]:
+                    with col:
+                        k = f"{k_prefix}_{disease}"
+                        st.markdown(f'<div class="{clr_cls}" style="font-size:1.15rem;font-weight:900;margin-bottom:10px;">{disease}</div>', unsafe_allow_html=True)
+                        if st.button(f"Generate Overview", key=btn_key, type="primary"):
+                            with st.spinner(f"Analyzing {disease}..."):
+                                st.session_state.din_results[k] = ai_overview(disease, model)
+                        if k in st.session_state.din_results:
+                            ai_section(st.session_state.din_results[k])
 
+        # ── CMP TAB 2: TREATMENT COMPARISON ─────────────────────────────────
+        with ctabs[2]:
+            sec("💊 Treatment Approach Comparison")
+            if not ollama_ok:
+                alert("Ollama not running.", "warn")
+            else:
+                col_a, col_b = st.columns(2)
+                for col, disease, btn_key, k_prefix, clr_cls in [
+                    (col_a, d1, "btn_tx1", "tx1", "split-l"),
+                    (col_b, d2, "btn_tx2", "tx2", "split-r"),
+                ]:
+                    with col:
+                        k = f"{k_prefix}_{disease}"
+                        st.markdown(f'<div class="{clr_cls}" style="font-size:1.15rem;font-weight:900;margin-bottom:10px;">{disease}</div>', unsafe_allow_html=True)
+                        if st.button(f"Generate Treatment", key=btn_key, type="primary"):
+                            with st.spinner(f"Loading treatment guide..."):
+                                st.session_state.din_results[k] = ai_treatment(disease, model)
+                        if k in st.session_state.din_results:
+                            ai_section(st.session_state.din_results[k])
+
+        # ── CMP TAB 3: LIFESTYLE COMPARISON ──────────────────────────────────
+        with ctabs[3]:
+            sec("🥗 Lifestyle & Nutrition Comparison")
+            if not ollama_ok:
+                alert("Ollama not running.", "warn")
+            else:
+                col_a, col_b = st.columns(2)
+                for col, disease, btn_key, k_prefix, clr_cls in [
+                    (col_a, d1, "btn_ls1", "ls1", "split-l"),
+                    (col_b, d2, "btn_ls2", "ls2", "split-r"),
+                ]:
+                    with col:
+                        k = f"{k_prefix}_{disease}"
+                        st.markdown(f'<div class="{clr_cls}" style="font-size:1.15rem;font-weight:900;margin-bottom:10px;">{disease}</div>', unsafe_allow_html=True)
+                        if st.button(f"Generate Lifestyle Guide", key=btn_key, type="primary"):
+                            with st.spinner(f"Building guide..."):
+                                st.session_state.din_results[k] = ai_lifestyle(disease, model)
+                        if k in st.session_state.din_results:
+                            ai_section(st.session_state.din_results[k])
+
+        # ── CMP TAB 4: CHAT ───────────────────────────────────────────────────
+        with ctabs[4]:
+            sec("💬 Ask AI About This Comparison")
+            if not ollama_ok:
+                alert("Ollama not running.", "warn")
+            else:
+                for msg in st.session_state.din_cmp_chat:
+                    if msg["r"] == "user":
+                        st.markdown(f'<div class="chat-lbl">You</div><div class="chat-u">{msg["t"]}</div>', unsafe_allow_html=True)
+                    else:
+                        st.markdown(f'<div class="chat-lbl">🤖 {model}</div><div class="chat-a">{msg["t"]}</div>', unsafe_allow_html=True)
+
+                cq = st.text_input("Ask about the comparison...",
+                                   placeholder=f"Which is more dangerous — {d1} or {d2}?", key="din_cmp_q")
+                cs1, cs2 = st.columns([1, 5])
+                with cs1:
+                    if st.button("Send", key="din_cmp_send", type="primary") and cq.strip():
+                        ctx = f"Comparing {d1} and {d2}"
+                        with st.spinner("🤔 Thinking..."):
+                            ans = ai_chat(cq, ctx, st.session_state.din_cmp_chat, model)
+                        st.session_state.din_cmp_chat.extend([{"r": "user", "t": cq}, {"r": "ai", "t": ans}])
+                        st.rerun()
+                with cs2:
+                    if st.button("🗑️ Clear", key="din_cmp_clear"):
+                        st.session_state.din_cmp_chat = []
+                        st.rerun()
