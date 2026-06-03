@@ -21,3 +21,4 @@ Pillow
 folium
 streamlit-folium
 reportlab
+ollama
