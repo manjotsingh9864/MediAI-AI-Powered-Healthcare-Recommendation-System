@@ -1,24 +1,29 @@
+version: '3.8'
+
 services:
   mediai:
     build: .
-    container_name: mediai-app
-
+    container_name: mediai-manjot
+    restart: unless-stopped
     ports:
-      - "8501:8501"
-
-    env_file:
-      - .env
-
+      - "8503:8501"
+    environment:
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - MEDIAI_DB_PATH=/app/data/mediai.db
+      - OLLAMA_HOST=http://host.docker.internal:11434
     volumes:
       - ./data:/app/data
       - ./temp_uploads:/app/temp_uploads
-      - ./logs:/app/logs
-
-    environment:
-      - MEDIAI_DB_PATH=/app/data/mediai.db
-      - OLLAMA_HOST=http://host.docker.internal:11434
-
-    restart: unless-stopped
-
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8501/_stcore/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - mediai-network
+
+networks:
+  mediai-network:
+    driver: bridge
