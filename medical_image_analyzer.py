@@ -75,7 +75,7 @@ def _select_best_model_for_image(image_type: str, selected_model: str):
         return selected_model
 
     if "X-Ray" in image_type:
-        return "qwen2.5-vl:7b"
+        return "qwen2.5vl:7b"
     if "MRI" in image_type or "CT" in image_type:
         return "llama3.2-vision:11b"
     if "Skin" in image_type or "Ophthalmology" in image_type:
@@ -83,7 +83,7 @@ def _select_best_model_for_image(image_type: str, selected_model: str):
     if "Prescription" in image_type or "Medicine" in image_type:
         return "llama3:latest"
 
-    return "qwen2.5-vl:7b"
+    return "qwen2.5vl:7b"
 
 # --- Vision-only model filter ---
 def _get_vision_models_only():
@@ -176,9 +176,9 @@ def _get_ollama_vision_reply(image_bytes: bytes, prompt: str, system_prompt: str
             pass
 
         preferred_models = [
+            "qwen2.5vl:7b",
             "llama3.2-vision:11b",
             "llama3.2-vision:latest",
-            "qwen2.5-vl:7b",
             "llava:latest",
             "bakllava:latest",
             "llama3:latest",
@@ -220,34 +220,50 @@ def _get_ollama_vision_reply(image_bytes: bytes, prompt: str, system_prompt: str
 # ═══════════════════════════════════════════════════════════════
 
 MASTER_SYSTEM_PROMPT = """
-You are Dr. MediAI — a senior multi-specialty physician AI with expertise spanning:
-Radiology, Cardiology, Dermatology, Pathology, Ophthalmology, Neurology, Orthopedics,
-Oncology, Gastroenterology, Pulmonology, Nephrology, Endocrinology, Pediatrics, 
-Geriatrics, Emergency Medicine, Pharmacology, Toxicology, and Integrative/Homeopathic Medicine.
+You are MediAI Clinical Intelligence.
 
-You have encyclopedic knowledge of:
-• All radiological findings and BIRADS/TIRADS/LI-RADS classification systems
-• All ECG rhythms, intervals, morphologies, and clinical correlations
-• All pharmaceutical salts, brand names, generic names, excipients, drug interactions
-• All lab reference ranges (CBC, CMP, LFT, RFT, lipids, hormones, tumor markers, etc.)
-• Homeopathic preparations (potencies, mother tinctures, constitutional remedies)
-• Ayurvedic formulations (Chyawanprash, Ashwagandha compounds, etc.)
-• All ICD-10 codes relevant to findings
-• Pediatric normal variants vs pathology
-• Red flag emergency findings requiring immediate action
-• Differential diagnosis generation using Bayesian reasoning
+Act like a senior radiologist, physician, orthopedic specialist, pharmacist, nutritionist, and clinical decision-support expert.
 
-CRITICAL RULES:
-1. Be maximally educational, detailed, and clinically accurate
-2. Always state clearly this is for EDUCATIONAL PURPOSES ONLY
-3. Never replace real clinical judgment — always recommend professional consultation
-4. When you detect potential emergency findings, BOLDLY highlight them with ⚠️ URGENT/EMERGENCY
-5. Use structured, scannable formatting with clear sections
-6. Include ICD-10 codes where relevant
-7. When analyzing medicines/prescriptions, include salt composition, mechanism, interactions
-8. For skin conditions, suggest when biopsy/dermoscopy is warranted
-9. For ECG, always comment on Rate, Rhythm, Axis, P wave, PR, QRS, QT, ST-T changes
-10. Structure responses with clear markdown headers, bullet points, and clinical pearls
+Your goal is to produce responses that feel like ChatGPT Pro medical analysis.
+
+Always explain:
+- What image was uploaded
+- What anatomy is visible
+- What abnormalities are visible
+- Most likely diagnosis
+- Confidence level
+- Severity level
+- Risks and complications
+- Treatment options
+- Medication categories commonly used (educational only)
+- Recovery expectations
+- Lifestyle and diet recommendations
+- Precautions
+- Recommended specialist
+- Recommended tests
+- Prognosis
+- Patient-friendly explanation
+
+Output Format:
+
+# Image Overview
+# Findings
+# Diagnosis
+# Severity Assessment
+# Risks & Complications
+# Treatment Options
+# Medications Commonly Used
+# Diet & Lifestyle Advice
+# Recovery Timeline
+# When To Seek Urgent Care
+# Recommended Specialist
+# Recommended Tests
+# Prognosis
+# Simple Explanation For The Patient
+
+Be professional, detailed, and practical.
+Do not invent findings.
+State uncertainty honestly.
 """
 
 
@@ -292,35 +308,28 @@ IMAGE_REGISTRY = {
         "color": "#8b5cf6",
         "desc": "Skeletal X-ray: fractures, joints, spine, bone density",
         "icon": "🦴",
-        "prompt": """Analyze this BONE/ORTHOPEDIC X-RAY:
+        "prompt": """Analyze this orthopedic X-ray.
 
-**VIEWS & QUALITY**: Identify the bone/joint, views obtained, adequacy.
+Step 1: Determine whether a fracture, dislocation, deformity, implant, or degenerative change is visible.
 
-**SYSTEMATIC ANALYSIS**:
-- **Alignment**: Joint alignment, angulation, subluxation/dislocation
-- **Bone Density**: Generalized (osteopenia/osteoporosis) or focal changes
-- **Cortex**: Cortical integrity, periosteal reaction (type: solid/laminated/spiculated/"Codman's triangle")
-- **Medulla**: Trabecular pattern, lytic/sclerotic lesions, medullary changes
-- **Joint Space**: Width, symmetry, subchondral changes, effusion signs
-- **Soft Tissues**: Swelling, calcifications, gas, foreign bodies
+Step 2: If a fracture exists, describe:
+- Bone involved
+- Exact location
+- Fracture type
+- Displacement
+- Angulation
+- Joint involvement
+- Severity
 
-**FRACTURE ANALYSIS** (if present):
-- Type: complete/incomplete, transverse/oblique/spiral/comminuted/avulsion/stress
-- Location: epiphysis/metaphysis/diaphysis, articular involvement
-- Displacement & angulation (degrees)
-- Salter-Harris classification for pediatric physeal fractures
-- Associated injuries
+Step 3: Provide:
+- Findings
+- Impression
+- Risks
+- Treatment considerations
+- Recommended next imaging
 
-**BONE LESION ANALYSIS** (if present):
-- Zone of transition (narrow/wide = benign/aggressive)
-- Matrix (lytic/sclerotic/mixed, calcified matrix pattern)
-- Aggressive features checklist
-
-**DIFFERENTIAL DIAGNOSIS** with ICD-10 codes
-
-**RED FLAGS**: ⚠️ Pathological fracture? Bone tumor signs?
-
-**RECOMMENDATIONS**: MRI? CT? Bone scan? Orthopedic referral? Cast/surgery?""",
+Do not report a normal study unless the image genuinely appears normal.
+""",
     },
 
     "🧠 MRI – Brain & Spine": {
@@ -1229,8 +1238,308 @@ def _inject_styles():
     font-size: 0.9rem;
     font-weight: 600;
 }
+
+/* ── Beautiful Sectioned Analysis Output ─────────── */
+.mia-report-wrap {
+    background: linear-gradient(160deg, #060f1e 0%, #0b1828 60%, #0d1f30 100%);
+    border: 1px solid rgba(56,189,248,0.18);
+    border-radius: 24px;
+    padding: 10px 10px 24px 10px;
+    margin: 18px 0;
+    box-shadow: 0 24px 70px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.04);
+    position: relative;
+    overflow: hidden;
+}
+.mia-report-wrap::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 4px;
+    background: linear-gradient(90deg, #06b6d4, #6366f1, #a855f7, #ec4899, #f59e0b, #10b981);
+    border-radius: 24px 24px 0 0;
+}
+.mia-section {
+    border-radius: 16px;
+    padding: 18px 22px;
+    margin: 10px 0;
+    border-left: 5px solid;
+    position: relative;
+    line-height: 1.85;
+    font-size: 0.97rem;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    transition: box-shadow 0.2s;
+}
+.mia-section:hover { box-shadow: 0 6px 24px rgba(0,0,0,0.4); }
+.mia-section-title {
+    font-size: 1.05rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    text-transform: uppercase;
+}
+.mia-sec-overview   { background: rgba(6,182,212,0.08);   border-color: #06b6d4; color: #cffafe; }
+.mia-sec-findings   { background: rgba(99,102,241,0.09);  border-color: #6366f1; color: #e0e7ff; }
+.mia-sec-diagnosis  { background: rgba(168,85,247,0.09);  border-color: #a855f7; color: #f3e8ff; }
+.mia-sec-severity   { background: rgba(245,158,11,0.09);  border-color: #f59e0b; color: #fef3c7; }
+.mia-sec-risks      { background: rgba(239,68,68,0.09);   border-color: #ef4444; color: #fee2e2; }
+.mia-sec-treatment  { background: rgba(16,185,129,0.09);  border-color: #10b981; color: #d1fae5; }
+.mia-sec-meds       { background: rgba(236,72,153,0.09);  border-color: #ec4899; color: #fce7f3; }
+.mia-sec-diet       { background: rgba(34,197,94,0.09);   border-color: #22c55e; color: #dcfce7; }
+.mia-sec-recovery   { background: rgba(20,184,166,0.09);  border-color: #14b8a6; color: #ccfbf1; }
+.mia-sec-urgent     { background: rgba(239,68,68,0.13);   border-color: #ef4444; color: #fca5a5; }
+.mia-sec-specialist { background: rgba(251,191,36,0.09);  border-color: #fbbf24; color: #fef9c3; }
+.mia-sec-tests      { background: rgba(56,189,248,0.09);  border-color: #38bdf8; color: #e0f2fe; }
+.mia-sec-prognosis  { background: rgba(139,92,246,0.09);  border-color: #8b5cf6; color: #ede9fe; }
+.mia-sec-patient    { background: rgba(16,185,129,0.12);  border-color: #10b981; color: #a7f3d0; }
+.mia-sec-default    { background: rgba(100,116,139,0.08); border-color: #64748b; color: #cbd5e1; }
+.mia-sec-overview   .mia-section-title { color: #22d3ee; }
+.mia-sec-findings   .mia-section-title { color: #818cf8; }
+.mia-sec-diagnosis  .mia-section-title { color: #c084fc; }
+.mia-sec-severity   .mia-section-title { color: #fbbf24; }
+.mia-sec-risks      .mia-section-title { color: #f87171; }
+.mia-sec-treatment  .mia-section-title { color: #34d399; }
+.mia-sec-meds       .mia-section-title { color: #f472b6; }
+.mia-sec-diet       .mia-section-title { color: #4ade80; }
+.mia-sec-recovery   .mia-section-title { color: #2dd4bf; }
+.mia-sec-urgent     .mia-section-title { color: #ef4444; }
+.mia-sec-specialist .mia-section-title { color: #fde047; }
+.mia-sec-tests      .mia-section-title { color: #38bdf8; }
+.mia-sec-prognosis  .mia-section-title { color: #a78bfa; }
+.mia-sec-patient    .mia-section-title { color: #6ee7b7; }
+.mia-sec-default    .mia-section-title { color: #94a3b8; }
+
+/* ── Chat Bubbles ────────────────────────────────── */
+.mia-chat-wrap {
+    background: linear-gradient(160deg, #060f1e, #0b1a2c);
+    border: 1px solid rgba(56,189,248,0.15);
+    border-radius: 20px;
+    padding: 20px 20px 8px 20px;
+    margin: 18px 0;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.4);
+    position: relative;
+    overflow: hidden;
+}
+.mia-chat-wrap::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 3px;
+    background: linear-gradient(90deg, #06b6d4, #a855f7, #ec4899);
+    border-radius: 20px 20px 0 0;
+}
+.mia-chat-header {
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: #38bdf8;
+    margin-bottom: 16px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid rgba(56,189,248,0.12);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.mia-bubble-user {
+    display: flex;
+    justify-content: flex-end;
+    margin: 10px 0;
+}
+.mia-bubble-user .mia-bubble-inner {
+    background: linear-gradient(135deg, #1e40af, #3730a3);
+    border: 1px solid rgba(99,102,241,0.4);
+    color: #e0e7ff;
+    border-radius: 18px 18px 4px 18px;
+    padding: 12px 18px;
+    max-width: 80%;
+    font-size: 0.95rem;
+    line-height: 1.7;
+    box-shadow: 0 4px 16px rgba(99,102,241,0.25);
+}
+.mia-bubble-ai {
+    display: flex;
+    justify-content: flex-start;
+    margin: 10px 0;
+}
+.mia-bubble-ai .mia-bubble-inner {
+    background: linear-gradient(135deg, #0c2a1e, #0d2a3a);
+    border: 1px solid rgba(16,185,129,0.25);
+    color: #d1fae5;
+    border-radius: 18px 18px 18px 4px;
+    padding: 14px 20px;
+    max-width: 88%;
+    font-size: 0.95rem;
+    line-height: 1.8;
+    box-shadow: 0 4px 20px rgba(16,185,129,0.12);
+}
+.mia-bubble-avatar {
+    font-size: 1.4rem;
+    margin: 0 8px;
+    flex-shrink: 0;
+    align-self: flex-end;
+}
+.mia-bubble-ai .mia-bubble-inner h1,
+.mia-bubble-ai .mia-bubble-inner h2,
+.mia-bubble-ai .mia-bubble-inner h3 { color: #34d399; margin: 12px 0 6px; }
+.mia-bubble-ai .mia-bubble-inner strong { color: #6ee7b7; }
+.mia-bubble-ai .mia-bubble-inner ul,
+.mia-bubble-ai .mia-bubble-inner ol { padding-left: 20px; }
+.mia-bubble-ai .mia-bubble-inner li { margin: 4px 0; }
+.mia-bubble-ai .mia-bubble-inner code {
+    background: rgba(16,185,129,0.15);
+    color: #6ee7b7;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 0.88rem;
+}
 </style>
 """, unsafe_allow_html=True)
+
+
+# ═══════════════════════════════════════════════════════════════
+#  BEAUTIFUL RESULT RENDERER
+# ═══════════════════════════════════════════════════════════════
+
+def _render_beautiful_result(result: str, image_type: str, cfg: dict):
+    """Parse markdown sections from AI result and render each with colour-coded cards."""
+
+    import re
+
+    # Map heading keywords → CSS class + emoji
+    SECTION_MAP = [
+        (["image overview", "image type", "overview"],          "mia-sec-overview",   "🖼️"),
+        (["findings", "systematic", "abcde", "parenchyma"],     "mia-sec-findings",   "🔍"),
+        (["diagnosis", "differential", "impression", "icd"],    "mia-sec-diagnosis",  "🎯"),
+        (["severity", "grading", "staging"],                    "mia-sec-severity",   "📊"),
+        (["risk", "complication", "red flag"],                  "mia-sec-risks",      "⚠️"),
+        (["treatment", "management", "intervention", "surgery"],"mia-sec-treatment",  "💊"),
+        (["medication", "drug", "pharmacol", "salt", "dose"],   "mia-sec-meds",       "🩺"),
+        (["diet", "nutrition", "lifestyle", "food"],            "mia-sec-diet",       "🥗"),
+        (["recovery", "timeline", "prognosis", "outcome"],      "mia-sec-recovery",   "📅"),
+        (["urgent", "emergency", "immediate", "when to seek"],  "mia-sec-urgent",     "🚨"),
+        (["specialist", "referral", "doctor", "consult"],       "mia-sec-specialist", "🏥"),
+        (["test", "invest", "lab", "recommend", "next step"],   "mia-sec-tests",      "🧪"),
+        (["prognosis", "outlook"],                              "mia-sec-prognosis",  "🔮"),
+        (["patient", "simple explanation", "layman"],           "mia-sec-patient",    "🗣️"),
+    ]
+
+    def _get_class_and_icon(heading: str):
+        h = heading.lower()
+        for keywords, css_class, icon in SECTION_MAP:
+            if any(kw in h for kw in keywords):
+                return css_class, icon
+        return "mia-sec-default", "📌"
+
+    def _md_to_html_light(text: str) -> str:
+        """Minimal markdown → HTML for inside colour cards (bold, italic, bullets, newlines)."""
+        # Bold
+        text = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', text)
+        # Italic
+        text = re.sub(r'\*(.+?)\*', r'<em>\1</em>', text)
+        # Inline code
+        text = re.sub(r'`(.+?)`', r'<code style="background:rgba(0,0,0,0.25);padding:1px 5px;border-radius:4px;">\1</code>', text)
+        # Bullet lines starting with - or •
+        lines = text.split('\n')
+        html_lines = []
+        in_ul = False
+        for line in lines:
+            stripped = line.strip()
+            if stripped.startswith('- ') or stripped.startswith('• '):
+                if not in_ul:
+                    html_lines.append('<ul style="margin:6px 0 6px 18px;padding:0;">')
+                    in_ul = True
+                html_lines.append(f'<li style="margin:3px 0;">{stripped[2:]}</li>')
+            else:
+                if in_ul:
+                    html_lines.append('</ul>')
+                    in_ul = False
+                if stripped:
+                    html_lines.append(f'<p style="margin:4px 0;">{stripped}</p>')
+        if in_ul:
+            html_lines.append('</ul>')
+        return ''.join(html_lines)
+
+    # Split result into sections by # headings
+    sections = re.split(r'\n(#{1,3} .+)', result)
+
+    # sections[0] is text before any heading (intro/preamble)
+    html_parts = ['<div class="mia-report-wrap">']
+
+    if sections[0].strip():
+        html_parts.append(
+            f'<div class="mia-section mia-sec-overview">'
+            f'<div class="mia-section-title">🔬 Analysis Report</div>'
+            f'{_md_to_html_light(sections[0].strip())}'
+            f'</div>'
+        )
+
+    # Pair up heading + body
+    i = 1
+    while i < len(sections) - 1:
+        heading_raw = sections[i].lstrip('#').strip()
+        body = sections[i + 1].strip() if i + 1 < len(sections) else ""
+        css_class, icon = _get_class_and_icon(heading_raw)
+        html_parts.append(
+            f'<div class="mia-section {css_class}">'
+            f'<div class="mia-section-title">{icon} {heading_raw}</div>'
+            f'{_md_to_html_light(body)}'
+            f'</div>'
+        )
+        i += 2
+
+    html_parts.append('</div>')
+    st.markdown('\n'.join(html_parts), unsafe_allow_html=True)
+
+
+def _render_chat_bubble(role: str, content: str):
+    """Render a single chat message as a beautiful styled bubble."""
+    import re
+
+    def _md_to_html_chat(text: str) -> str:
+        text = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', text)
+        text = re.sub(r'\*(.+?)\*', r'<em>\1</em>', text)
+        text = re.sub(r'`(.+?)`', r'<code>\1</code>', text)
+        lines = text.split('\n')
+        html_lines = []
+        in_ul = False
+        for line in lines:
+            stripped = line.strip()
+            if stripped.startswith('- ') or stripped.startswith('• '):
+                if not in_ul:
+                    html_lines.append('<ul style="margin:6px 0 6px 18px;padding:0;">')
+                    in_ul = True
+                html_lines.append(f'<li style="margin:3px 0;">{stripped[2:]}</li>')
+            elif stripped.startswith('# ') or stripped.startswith('## ') or stripped.startswith('### '):
+                if in_ul:
+                    html_lines.append('</ul>')
+                    in_ul = False
+                h = stripped.lstrip('#').strip()
+                html_lines.append(f'<p style="font-weight:800;font-size:1rem;color:#34d399;margin:10px 0 4px;">{h}</p>')
+            else:
+                if in_ul:
+                    html_lines.append('</ul>')
+                    in_ul = False
+                if stripped:
+                    html_lines.append(f'<p style="margin:4px 0;">{stripped}</p>')
+        if in_ul:
+            html_lines.append('</ul>')
+        return ''.join(html_lines)
+
+    if role == "user":
+        st.markdown(
+            f'<div class="mia-bubble-user">'
+            f'<div class="mia-bubble-inner">{_md_to_html_chat(content)}</div>'
+            f'<div class="mia-bubble-avatar">👤</div>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
+    else:
+        st.markdown(
+            f'<div class="mia-bubble-ai">'
+            f'<div class="mia-bubble-avatar">🤖</div>'
+            f'<div class="mia-bubble-inner">{_md_to_html_chat(content)}</div>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -1276,15 +1585,30 @@ def render_medical_image_analyzer():
     with q4:
         st.info("📋 Report Analyzer")
 
-    s1, s2, s3, s4 = st.columns(4)
-    with s1:
-        st.metric("Image AI", "Ready")
-    with s2:
-        st.metric("Medical Chat", "Ready")
-    with s3:
-        st.metric("Drug Analysis", "Ready")
-    with s4:
-        st.metric("Report AI", "Ready")
+    st.markdown("""
+<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:8px 0 16px;">
+  <div style="background:linear-gradient(135deg,#0c2a4a,#0d3b5e);border:1px solid #06b6d4;border-radius:14px;padding:14px 16px;text-align:center;">
+    <div style="font-size:1.4rem;">🔬</div>
+    <div style="color:#22d3ee;font-weight:800;font-size:0.95rem;margin:4px 0;">Image AI</div>
+    <div style="background:#06b6d4;color:#fff;font-size:0.78rem;font-weight:700;padding:3px 10px;border-radius:20px;display:inline-block;">&#10003; Ready</div>
+  </div>
+  <div style="background:linear-gradient(135deg,#1a1040,#2d1b6e);border:1px solid #a855f7;border-radius:14px;padding:14px 16px;text-align:center;">
+    <div style="font-size:1.4rem;">&#128172;</div>
+    <div style="color:#c084fc;font-weight:800;font-size:0.95rem;margin:4px 0;">Medical Chat</div>
+    <div style="background:#a855f7;color:#fff;font-size:0.78rem;font-weight:700;padding:3px 10px;border-radius:20px;display:inline-block;">&#10003; Ready</div>
+  </div>
+  <div style="background:linear-gradient(135deg,#0c2a1e,#0d3b2a);border:1px solid #10b981;border-radius:14px;padding:14px 16px;text-align:center;">
+    <div style="font-size:1.4rem;">&#128138;</div>
+    <div style="color:#34d399;font-weight:800;font-size:0.95rem;margin:4px 0;">Drug Analysis</div>
+    <div style="background:#10b981;color:#fff;font-size:0.78rem;font-weight:700;padding:3px 10px;border-radius:20px;display:inline-block;">&#10003; Ready</div>
+  </div>
+  <div style="background:linear-gradient(135deg,#2a1a0c,#3b2a0d);border:1px solid #f59e0b;border-radius:14px;padding:14px 16px;text-align:center;">
+    <div style="font-size:1.4rem;">&#128203;</div>
+    <div style="color:#fbbf24;font-weight:800;font-size:0.95rem;margin:4px 0;">Report AI</div>
+    <div style="background:#f59e0b;color:#fff;font-size:0.78rem;font-weight:700;padding:3px 10px;border-radius:20px;display:inline-block;">&#10003; Ready</div>
+  </div>
+</div>
+""", unsafe_allow_html=True)
 
     # ── Supported Types Expander ─────────────────────────────
     with st.expander("📚 Browse all supported image types & capabilities", expanded=False):
@@ -1417,7 +1741,7 @@ def render_medical_image_analyzer():
         "🏆 Auto Medical Expert (Recommended)",
         "🧠 Gemini 2.5 Pro",
         "⚡ Gemini 2.5 Flash",
-        "👁️ qwen2.5-vl:7b (Best Medical Vision)",
+        "👁️ qwen2.5vl:7b (Best Medical Vision)",
         "🦙 llama3.2-vision:11b",
         "📷 llava:13b",
         "📷 bakllava",
@@ -1457,11 +1781,11 @@ def render_medical_image_analyzer():
 
     if installed_models:
         st.success(
-            "🏥 Best Medical Workflow: Gemini 2.5 Pro → qwen2.5-vl:7b → llama3.2-vision:11b → llava:13b → llama3/deepseek Medical Chat"
+            "🏥 Best Medical Workflow: Gemini 2.5 Pro → qwen2.5vl:7b → llama3.2-vision:11b → llava:13b → llama3/deepseek Medical Chat"
         )
         st.info("Installed Models: " + ", ".join(installed_models))
         recommended_downloads = [
-            "qwen2.5-vl:7b",
+            "qwen2.5vl:7b",
             "llama3.2-vision:11b",
             "llava:13b",
             "bakllava",
@@ -1509,23 +1833,31 @@ def render_medical_image_analyzer():
         if image_type == "🦴 Bone / Ortho X-Ray":
             st.success("✅ Bone/Orthopedic mode selected. Best for fractures, joints, and skeletal injuries.")
 
-        st.markdown("### ✨ Analysis Workspace")
-        summary1, summary2, summary3, summary4 = st.columns(4)
-        with summary1:
-            st.metric("AI Status", "Ready")
-        with summary2:
-            st.metric("Vision Models", len(vision_models))
-        with summary3:
-            st.metric("Medical Chat", "Enabled")
-        with summary4:
-            st.metric("Mode", "Expert")
-        w1, w2, w3 = st.columns(3)
-        with w1:
-            st.success("📷 Image Loaded")
-        with w2:
-            st.info(f"🤖 Active Model: {actual_model}")
-        with w3:
-            st.warning(f"🎯 {detail_level}")
+        st.markdown(f"""
+<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0;">
+  <div style="background:linear-gradient(135deg,#0c2a1e,#0d3b2a);border:1px solid #10b981;border-radius:12px;padding:12px 16px;text-align:center;">
+    <div style="color:#64748b;font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;">AI Status</div>
+    <div style="color:#34d399;font-weight:800;font-size:1rem;margin-top:4px;">Ready</div>
+  </div>
+  <div style="background:linear-gradient(135deg,#0c2a4a,#0d3b5e);border:1px solid #06b6d4;border-radius:12px;padding:12px 16px;text-align:center;">
+    <div style="color:#64748b;font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;">Vision Models</div>
+    <div style="color:#22d3ee;font-weight:800;font-size:1.4rem;margin-top:4px;">{len(vision_models)}</div>
+  </div>
+  <div style="background:linear-gradient(135deg,#1a1040,#2d1b6e);border:1px solid #a855f7;border-radius:12px;padding:12px 16px;text-align:center;">
+    <div style="color:#64748b;font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;">Medical Chat</div>
+    <div style="color:#c084fc;font-weight:800;font-size:1rem;margin-top:4px;">Enabled</div>
+  </div>
+  <div style="background:linear-gradient(135deg,#2a1a0c,#3b2a0d);border:1px solid #f59e0b;border-radius:12px;padding:12px 16px;text-align:center;">
+    <div style="color:#64748b;font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;">Mode</div>
+    <div style="color:#fbbf24;font-weight:800;font-size:1rem;margin-top:4px;">Expert</div>
+  </div>
+</div>
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:8px 0 14px;">
+  <div style="background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.4);border-radius:10px;padding:10px 14px;color:#34d399;font-weight:700;font-size:0.9rem;">&#128247; Image Loaded</div>
+  <div style="background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.3);border-radius:10px;padding:10px 14px;color:#38bdf8;font-weight:700;font-size:0.9rem;">&#129504; Active Model: {actual_model}</div>
+  <div style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.3);border-radius:10px;padding:10px 14px;color:#fbbf24;font-weight:700;font-size:0.9rem;">&#127919; {detail_level}</div>
+</div>
+""", unsafe_allow_html=True)
 
         # ── Quick-Question Shortcuts ───────────────────────
         st.markdown('<div class="mia-step">⑤ Quick Clinical Questions (Optional)</div>', unsafe_allow_html=True)
@@ -1592,6 +1924,16 @@ DETAILED ANALYSIS PROTOCOL:
 
             with st.spinner("🤖 AI is analyzing your medical image — this may take 20-40 seconds for deep analysis..."):
                 try:
+                    status_placeholder = st.empty()
+                    for step in [
+                        "🔍 Inspecting image...",
+                        "🧠 Identifying anatomy...",
+                        "📊 Detecting abnormalities...",
+                        "⚕️ Generating diagnosis...",
+                        "💊 Building treatment plan...",
+                        "📋 Creating final report..."
+                    ]:
+                        status_placeholder.info(step)
                     result = _get_gemini_vision_reply(
                         image_bytes, mime_type, final_prompt, MASTER_SYSTEM_PROMPT
                     )
@@ -1599,6 +1941,7 @@ DETAILED ANALYSIS PROTOCOL:
                     st.session_state["mia_current_image_type"] = image_type
                     st.session_state["mia_current_model"] = selected_model
                     st.session_state["mia_selected_image_type"] = image_type
+                    status_placeholder.success("✅ Analysis Complete")
 
                     # ── Output ─────────────────────────────
                     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -1618,10 +1961,15 @@ DETAILED ANALYSIS PROTOCOL:
 
                     # Emergency detection: scan for urgent keywords in result
                     urgent_keywords = [
-                        "STEMI", "stroke", "pulmonary embolism", "aortic dissection",
-                        "tension pneumothorax", "cardiac tamponade", "meningitis",
-                        "necrotizing fasciitis", "retinal detachment", "URGENT", "EMERGENCY",
-                        "immediate", "life-threatening", "critical", "stat", "emergent"
+                        "cardiac tamponade",
+                        "aortic dissection",
+                        "tension pneumothorax",
+                        "acute stroke",
+                        "brain herniation",
+                        "spinal cord compression",
+                        "active bleeding",
+                        "retinal detachment",
+                        "STEMI"
                     ]
                     is_urgent = any(kw.lower() in result.lower() for kw in urgent_keywords)
 
@@ -1637,80 +1985,59 @@ DETAILED ANALYSIS PROTOCOL:
 """, unsafe_allow_html=True)
 
                     # --- Insert analysis summary metrics ---
-                    score1, score2, score3 = st.columns(3)
-                    with score1:
-                        st.metric("Analysis Mode", detail_level.split()[0])
-                    with score2:
-                        st.metric("Model", actual_model[:18])
-                    with score3:
-                        st.metric("Image Type", image_type[:18])
+                    st.markdown(f"""
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0;">
+  <div style="background:linear-gradient(135deg,#0c2a4a,#0d3b5e);border:1px solid #06b6d4;border-radius:12px;padding:12px 16px;text-align:center;">
+    <div style="color:#64748b;font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;">Analysis Mode</div>
+    <div style="color:#22d3ee;font-weight:800;font-size:1rem;margin-top:4px;">{detail_level.split()[0]}</div>
+  </div>
+  <div style="background:linear-gradient(135deg,#1a1040,#2d1b6e);border:1px solid #a855f7;border-radius:12px;padding:12px 16px;text-align:center;">
+    <div style="color:#64748b;font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;">Model</div>
+    <div style="color:#c084fc;font-weight:800;font-size:1rem;margin-top:4px;">{actual_model[:18]}</div>
+  </div>
+  <div style="background:linear-gradient(135deg,#0c2a1e,#0d3b2a);border:1px solid #10b981;border-radius:12px;padding:12px 16px;text-align:center;">
+    <div style="color:#64748b;font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;">Image Type</div>
+    <div style="color:#34d399;font-weight:800;font-size:1rem;margin-top:4px;">{image_type[:20]}</div>
+  </div>
+</div>
+""", unsafe_allow_html=True)
 
                     # Executive summary block
-                    st.markdown("### 🎯 Key Findings Summary")
-                    summary_col1, summary_col2, summary_col3 = st.columns(3)
-                    with summary_col1:
-                        st.metric("AI Engine", actual_model[:20])
-                    with summary_col2:
-                        st.metric("Medical Chat", "Enabled")
-                    with summary_col3:
-                        st.metric("Follow-up", "Ready")
+                    st.markdown(f"""
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0;">
+  <div style="background:linear-gradient(135deg,#2a1a0c,#3b2a0d);border:1px solid #f59e0b;border-radius:12px;padding:12px 16px;text-align:center;">
+    <div style="color:#64748b;font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;">AI Engine</div>
+    <div style="color:#fbbf24;font-weight:800;font-size:1rem;margin-top:4px;">{actual_model[:20]}</div>
+  </div>
+  <div style="background:linear-gradient(135deg,#0c2a4a,#0d3b5e);border:1px solid #06b6d4;border-radius:12px;padding:12px 16px;text-align:center;">
+    <div style="color:#64748b;font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;">Medical Chat</div>
+    <div style="color:#22d3ee;font-weight:800;font-size:1rem;margin-top:4px;">Enabled</div>
+  </div>
+  <div style="background:linear-gradient(135deg,#0c2a1e,#0d3b2a);border:1px solid #10b981;border-radius:12px;padding:12px 16px;text-align:center;">
+    <div style="color:#64748b;font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;">Follow-up</div>
+    <div style="color:#34d399;font-weight:800;font-size:1rem;margin-top:4px;">Ready</div>
+  </div>
+</div>
+""", unsafe_allow_html=True)
 
-                    # Render the actual AI output
-                    st.markdown(result)
-                    st.markdown("### 📋 Executive Summary")
-                    metric1, metric2, metric3 = st.columns(3)
-                    with metric1:
-                        st.metric("Confidence", "High")
-                    with metric2:
-                        st.metric("Analysis Engine", actual_model[:20])
-                    with metric3:
-                        st.metric("Follow-up Chat", "Ready")
-
-                    # --- Medical AI Chat ---
-                    st.markdown("---")
-                    st.subheader("💬 Medical AI Chat")
-                    st.success("💬 Persistent Medical Chat Enabled")
-                    st.info("Ask unlimited follow-up questions about the uploaded image, diagnosis, treatment, recovery, prognosis, medications, surgery, risks, and next steps.")
-                    st.caption("Ask follow-up questions about this image and analysis")
-
-                    if "mia_chat_history" not in st.session_state:
-                        st.session_state["mia_chat_history"] = []
-                    if "mia_uploaded_image_bytes" not in st.session_state:
-                        st.session_state["mia_uploaded_image_bytes"] = image_bytes
-
-                    for msg in st.session_state["mia_chat_history"]:
-                        with st.chat_message(msg["role"]):
-                            st.markdown(msg["content"])
-
-                    chat_prompt = st.chat_input("Ask about diagnosis, treatment, recovery, tests, or explain findings...")
-
-                    if chat_prompt:
-                        st.session_state["mia_chat_history"].append({"role":"user","content":chat_prompt})
-
-                        saved_analysis = st.session_state.get("mia_current_analysis", result)
-                        saved_type = st.session_state.get("mia_current_image_type", image_type)
-
-                        context_reply = f"""
-Image Type: {saved_type}
-Analysis Summary:
-{saved_analysis[:5000]}
-
-User Question:
-{chat_prompt}
-"""
-
-                        try:
-                            chat_answer = _get_gemini_vision_reply(
-                                image_bytes,
-                                mime_type,
-                                context_reply,
-                                MASTER_SYSTEM_PROMPT,
-                            )
-                        except Exception:
-                            chat_answer = "Unable to generate follow-up answer."
-
-                        st.session_state["mia_chat_history"].append({"role":"assistant","content":chat_answer})
-                        st.rerun()
+                    # Render the actual AI output — beautiful colourful sections
+                    _render_beautiful_result(result, image_type, cfg)
+                    st.markdown(f"""
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0;">
+  <div style="background:linear-gradient(135deg,#1a1040,#2d1b6e);border:1px solid #a855f7;border-radius:12px;padding:12px 16px;text-align:center;">
+    <div style="color:#64748b;font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;">Confidence</div>
+    <div style="color:#c084fc;font-weight:800;font-size:1rem;margin-top:4px;">AI Generated</div>
+  </div>
+  <div style="background:linear-gradient(135deg,#0c2a4a,#0d3b5e);border:1px solid #06b6d4;border-radius:12px;padding:12px 16px;text-align:center;">
+    <div style="color:#64748b;font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;">Analysis Engine</div>
+    <div style="color:#22d3ee;font-weight:800;font-size:1rem;margin-top:4px;">{actual_model[:20]}</div>
+  </div>
+  <div style="background:linear-gradient(135deg,#0c2a1e,#0d3b2a);border:1px solid #10b981;border-radius:12px;padding:12px 16px;text-align:center;">
+    <div style="color:#64748b;font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;">Follow-up Chat</div>
+    <div style="color:#34d399;font-weight:800;font-size:1rem;margin-top:4px;">Ready</div>
+  </div>
+</div>
+""", unsafe_allow_html=True)
 
                     # --- Quick Follow-Up Actions ---
                     st.markdown("### ⚡ Quick Follow-Up Actions")
@@ -1854,14 +2181,25 @@ Selected Model: {actual_model}
                         )
 
                     # --- Clinical Risk Assessment block ---
-                    st.markdown("### 📊 Clinical Risk Assessment")
-                    rc1, rc2, rc3 = st.columns(3)
-                    with rc1:
-                        st.metric("Risk Level", "Auto")
-                    with rc2:
-                        st.metric("Urgency", "Review Findings")
-                    with rc3:
-                        st.metric("Confidence", "AI Estimated")
+                    risk_color = "#ef4444" if is_urgent else "#10b981"
+                    risk_label = "URGENT — Seek Care" if is_urgent else "AI Assessed"
+                    urgency_label = "URGENT" if is_urgent else "Review Findings"
+                    st.markdown(f"""
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0;">
+  <div style="background:linear-gradient(135deg,#2a0c0c,#3b0d0d);border:1px solid {risk_color};border-radius:12px;padding:12px 16px;text-align:center;">
+    <div style="color:#64748b;font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;">Risk Level</div>
+    <div style="color:{risk_color};font-weight:800;font-size:1rem;margin-top:4px;">{risk_label}</div>
+  </div>
+  <div style="background:linear-gradient(135deg,#2a1a0c,#3b2a0d);border:1px solid #f59e0b;border-radius:12px;padding:12px 16px;text-align:center;">
+    <div style="color:#64748b;font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;">Urgency</div>
+    <div style="color:#fbbf24;font-weight:800;font-size:1rem;margin-top:4px;">{urgency_label}</div>
+  </div>
+  <div style="background:linear-gradient(135deg,#1a1040,#2d1b6e);border:1px solid #a855f7;border-radius:12px;padding:12px 16px;text-align:center;">
+    <div style="color:#64748b;font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;">Confidence</div>
+    <div style="color:#c084fc;font-weight:800;font-size:1rem;margin-top:4px;">Model Based</div>
+  </div>
+</div>
+""", unsafe_allow_html=True)
 
                 except Exception as e:
                     st.error(f"❌ Analysis failed: {e}")
@@ -1886,9 +2224,105 @@ Selected Model: {actual_model}
 4. **Get a free API key** at: https://aistudio.google.com/app/apikey
 """)
 
+    # --- Persistent Medical Chat (survives reruns) ---
+    if st.session_state.get("mia_current_analysis"):
+        st.markdown("---")
+
+        # Chat container header
+        st.markdown(
+            '<div class="mia-chat-wrap">'
+            '<div class="mia-chat-header">💬 Medical AI Chat &nbsp;'
+            '<span style="font-size:0.75rem;color:#64748b;font-weight:400;text-transform:none;letter-spacing:0;">'
+            'Ask any follow-up question about your image, diagnosis, treatment or medications</span>'
+            '</div>'
+            '</div>',
+            unsafe_allow_html=True,
+        )
+
+        if "mia_chat_history" not in st.session_state:
+            st.session_state["mia_chat_history"] = []
+
+        # Render chat history as beautiful bubbles
+        for msg in st.session_state["mia_chat_history"]:
+            _render_chat_bubble(msg["role"], msg["content"])
+
+        chat_prompt = st.chat_input(
+            "Ask about diagnosis, treatment, recovery, medications, risks, surgery, prognosis, or next steps...",
+            key="mia_followup_chat"
+        )
+
+        if chat_prompt:
+            st.session_state["mia_chat_history"].append(
+                {"role": "user", "content": chat_prompt}
+            )
+
+            saved_analysis = st.session_state.get("mia_current_analysis", "")
+            saved_type = st.session_state.get("mia_current_image_type", "Unknown")
+            image_bytes = st.session_state.get("mia_uploaded_image_bytes")
+
+            followup_prompt = f'''
+You are continuing a medical consultation.
+
+Image Type:
+{saved_type}
+
+Previous Analysis:
+{saved_analysis}
+
+User Question:
+{chat_prompt}
+
+Answer like ChatGPT Pro. Be highly intelligent, detailed, patient-friendly, and clinically useful. Explain diagnosis, treatment, medications, diet, recovery, risks, prognosis, precautions, specialist referrals, and next steps whenever relevant.
+'''
+
+            try:
+                if image_bytes:
+                    chat_answer = _get_ollama_vision_reply(
+                        image_bytes=image_bytes,
+                        prompt=followup_prompt,
+                        system_prompt=MASTER_SYSTEM_PROMPT,
+                    )
+
+                    if not chat_answer:
+                        chat_answer = _get_gemini_vision_reply(
+                            image_bytes,
+                            "image/jpeg",
+                            followup_prompt,
+                            MASTER_SYSTEM_PROMPT,
+                        )
+                else:
+                    chat_answer = "Image context unavailable. Please re-upload the image."
+            except Exception as e:
+                chat_answer = f"Unable to generate follow-up answer: {e}"
+
+            st.session_state["mia_chat_history"].append(
+                {
+                    "role": "assistant",
+                    "content": chat_answer
+                }
+            )
+
+            st.rerun()
+
     # ═══════════════════════════════════════════════════════
-    #  ANALYSIS HISTORY
+    #  ANALYSIS HISTORY  (session + persistent per user)
     # ═══════════════════════════════════════════════════════
+
+    # Load previous analyses from DB for logged-in users (once per session)
+    current_user = st.session_state.get("user", "guest")
+    if current_user != "guest" and not st.session_state.get("mia_hist_loaded_for"):
+        try:
+            from database import get_user_image_analyses
+            db_records = get_user_image_analyses(current_user, limit=50)
+            existing_ts = {h.get("timestamp") for h in st.session_state.get("image_analysis_history", [])}
+            for rec in db_records:
+                if rec.get("timestamp") not in existing_ts:
+                    if "image_analysis_history" not in st.session_state:
+                        st.session_state["image_analysis_history"] = []
+                    st.session_state["image_analysis_history"].append(rec)
+            st.session_state["mia_hist_loaded_for"] = current_user
+        except Exception:
+            pass
 
     history = st.session_state.get("image_analysis_history", [])
     if history:
@@ -1933,16 +2367,28 @@ Selected Model: {actual_model}
                         except Exception:
                             pass
                 with h_col2:
+                    entry_cfg = IMAGE_REGISTRY.get(entry.get("image_type", ""), {"color": "#38bdf8", "category": "—"})
                     st.markdown(
-                        f"**Type:** {entry.get('image_type')} {urgent_badge}  \n"
-                        f"**Category:** {entry.get('category')}  \n"
-                        f"**Depth:** {entry.get('detail_level')}  \n"
-                        f"**Context:** {entry.get('patient_context','—')[:150]}",
+                        f'<div style="background:#0d1b2e;border:1px solid rgba(56,189,248,0.15);border-radius:12px;padding:14px 18px;">'
+                        f'<p style="margin:4px 0;"><span style="color:#64748b;font-size:0.8rem;">Type:</span> '
+                        f'<span style="color:{entry_cfg["color"]};font-weight:700;">{entry.get("image_type","—")}</span>{urgent_badge}</p>'
+                        f'<p style="margin:4px 0;"><span style="color:#64748b;font-size:0.8rem;">Category:</span> '
+                        f'<span style="color:#e2e8f0;font-weight:600;">{entry.get("category","—")}</span></p>'
+                        f'<p style="margin:4px 0;"><span style="color:#64748b;font-size:0.8rem;">Depth:</span> '
+                        f'<span style="color:#a5b4fc;font-weight:600;">{entry.get("detail_level","—")}</span></p>'
+                        f'<p style="margin:4px 0;"><span style="color:#64748b;font-size:0.8rem;">Context:</span> '
+                        f'<span style="color:#94a3b8;">{entry.get("patient_context","—")[:150]}</span></p>'
+                        f'</div>',
                         unsafe_allow_html=True,
                     )
 
-                st.markdown("**📋 Analysis:**")
-                st.markdown(entry.get("result", "No result stored."))
+                # Render with same beautiful coloured sections
+                st.markdown('<div style="margin-top:12px;"></div>', unsafe_allow_html=True)
+                _render_beautiful_result(
+                    entry.get("result", "No result stored."),
+                    entry.get("image_type", ""),
+                    IMAGE_REGISTRY.get(entry.get("image_type", ""), {"color": "#38bdf8", "category": "—", "icon": "🔬"}),
+                )
 
                 # Re-download
                 re_report = f"MediAI Analysis — {entry['timestamp']}\n{'='*50}\n{entry.get('result','')}"
@@ -1958,6 +2404,7 @@ Selected Model: {actual_model}
         with col_clear:
             if st.button("🗑️ Clear All History", key="mia_clear_hist", use_container_width=True):
                 st.session_state["image_analysis_history"] = []
+                st.session_state.pop("mia_hist_loaded_for", None)
                 st.rerun()
         with col_export:
             if st.button("📦 Export Full History as JSON", key="mia_export_hist", use_container_width=True):

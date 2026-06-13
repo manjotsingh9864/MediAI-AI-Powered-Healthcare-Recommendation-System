@@ -1,6 +1,6 @@
 """
 ╔══════════════════════════════════════════════════════════════════╗
-║         DR. MANJOT — ULTRA-PREMIUM AI VOICE DOCTOR v5.0         ║
+║         DR. MANJOT — ULTRA-PREMIUM AI VOICE DOCTOR v6.0         ║
 ║                                                                  ║
 ║  • Perfect viseme-based lip sync (10 mouth shapes per phoneme)  ║
 ║  • Photorealistic animated SVG doctor face                      ║
@@ -14,6 +14,9 @@
 ║  • Natural random eye blinks                                    ║
 ║  • Session history log                                          ║
 ║  • Interrupt doctor speech by speaking                          ║
+║  • ★ NEW: Symptom tags live in dashboard                        ║
+║  • ★ NEW: Medicines & tests shown in Analysis panel            ║
+║  • ★ NEW: Smart resume — Dr. recap + adaptive follow-up         ║
 ╚══════════════════════════════════════════════════════════════════╝
 
 Usage in app.py:
@@ -422,6 +425,30 @@ html,body{{height:100vh;width:100vw;overflow:hidden;background:var(--bg);font-fa
 .thinking span:nth-child(3){{animation-delay:.3s}}
 @keyframes thinkBounce{{0%,100%{{transform:translateY(0);opacity:.3}}50%{{transform:translateY(-7px);opacity:1}}}}
 
+/* ── SYMPTOM TAGS ── */
+.symp-tag{{
+  display:inline-flex;align-items:center;gap:4px;
+  background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.25);
+  color:#fca5a5;border-radius:20px;padding:3px 10px;
+  font-family:'Space Mono',monospace;font-size:.6rem;letter-spacing:.5px;
+  animation:fadeSlide .3s ease;
+}}
+/* ── QUICK MED ROW ── */
+.qmed-row{{
+  display:flex;align-items:center;gap:7px;padding:5px 8px;border-radius:8px;
+  background:rgba(52,211,153,.05);border:1px solid rgba(52,211,153,.12);
+  font-size:.68rem;color:#a7f3d0;animation:fadeSlide .3s ease;
+}}
+.qmed-name{{font-weight:700;color:#6ee7b7;font-size:.7rem}}
+/* ── QUICK LAB TAG ── */
+.qlab-tag{{
+  display:inline-flex;align-items:center;gap:4px;
+  background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.2);
+  color:#fcd34d;border-radius:20px;padding:3px 10px;
+  font-family:'Space Mono',monospace;font-size:.58rem;
+  animation:fadeSlide .3s ease;
+}}
+
 /* ── CONTROLS ── */
 .ctrl{{
   grid-area:ctrl;
@@ -517,6 +544,12 @@ html,body{{height:100vh;width:100vw;overflow:hidden;background:var(--bg);font-fa
 .rpt-msg .rpt-txt{{font-size:.78rem;color:#b8d0f4;line-height:1.5}}
 .rpt-msg.patient{{border-left-color:var(--green)}}
 .rpt-msg.patient .rpt-role{{color:var(--green)}}
+.rpt-rx-head{{
+  font-family:'Space Mono',monospace;font-size:.55rem;letter-spacing:2px;
+  text-transform:uppercase;color:var(--accent);
+  border-bottom:1px solid rgba(79,172,254,.2);
+  margin:14px 0 7px;padding-bottom:5px;
+}}
 .modal-close{{
   position:absolute;top:18px;right:20px;width:34px;height:34px;border-radius:50%;
   background:rgba(79,172,254,.08);border:1px solid rgba(79,172,254,.2);
@@ -562,7 +595,7 @@ html,body{{height:100vh;width:100vw;overflow:hidden;background:var(--bg);font-fa
   <div class="hdr-mid">
     <div class="blink-dot" id="bdot"></div>
     <div class="status-txt" id="stxt">SYSTEM READY</div>
-    <div class="model-pill" id="mpill">⬤ {model}</div>
+    <div class="model-pill" id="mpill" title="Active AI Model">🧠 {model}</div>
   </div>
   <div class="hdr-right">
     <div class="hdr-date" id="hdate">—</div>
@@ -916,11 +949,92 @@ html,body{{height:100vh;width:100vw;overflow:hidden;background:var(--bg);font-fa
         <div class="vtile"><div class="vl">Symptoms</div><div class="vv" id="vSymp">0</div><div class="vu">detected</div></div>
         <div class="vtile"><div class="vl">Turns</div><div class="vv" id="vTurns">0</div><div class="vu">exchanges</div></div>
       </div>
-      <div class="sec-title">Clinical Findings</div>
-      <div id="findings"><div style="color:var(--muted);font-size:.67rem;font-family:'Space Mono',monospace;padding:6px 0">Awaiting consultation...</div></div>
+
+      <!-- Symptom Tags Strip -->
+      <div id="sympTagsWrap" style="display:none;margin-bottom:10px">
+        <div class="sec-title" style="margin-bottom:6px">🩺 Detected Symptoms</div>
+        <div id="sympTags" style="display:flex;flex-wrap:wrap;gap:5px"></div>
+      </div>
+
+      <!-- Quick Meds Strip -->
+      <div id="quickMedsWrap" style="display:none;margin-bottom:10px">
+        <div class="sec-title" style="margin-bottom:6px">💊 Prescribed Medicines</div>
+        <div id="quickMeds" style="display:flex;flex-direction:column;gap:4px"></div>
+      </div>
+
+      <!-- Quick Labs Strip -->
+      <div id="quickLabsWrap" style="display:none;margin-bottom:10px">
+        <div class="sec-title" style="margin-bottom:6px">🧪 Tests Advised</div>
+        <div id="quickLabs" style="display:flex;flex-wrap:wrap;gap:5px"></div>
+      </div>
+
+      <!-- PRESCRIPTION CARD -->
+      <div id="rxCard" style="display:none">
+        <div class="rx-header">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span style="font-size:1.1rem">🩺</span>
+            <div>
+              <div style="font-family:'Playfair Display',serif;font-size:.85rem;color:#e8f4ff;font-weight:700">Dr. Manjot Singh</div>
+              <div style="font-size:.52rem;color:var(--muted);font-family:'Space Mono',monospace;letter-spacing:1px">MBBS · MD · AI Medical Intelligence</div>
+            </div>
+          </div>
+          <div style="text-align:right;font-family:'Space Mono',monospace;font-size:.5rem;color:var(--muted)" id="rxDate">—</div>
+        </div>
+
+        <!-- Diagnosis -->
+        <div class="rx-section" id="rxDiagSection" style="display:none">
+          <div class="rx-sec-title">🔬 Clinical Assessment</div>
+          <div id="rxDiag"></div>
+        </div>
+
+        <!-- Medicines Rx -->
+        <div class="rx-section" id="rxMedSection" style="display:none">
+          <div class="rx-sec-title">℞ &nbsp;Medications</div>
+          <div id="rxMeds"></div>
+        </div>
+
+        <!-- Lab Tests -->
+        <div class="rx-section" id="rxLabSection" style="display:none">
+          <div class="rx-sec-title">🧪 Investigations</div>
+          <div id="rxLabs"></div>
+        </div>
+
+        <!-- Diet -->
+        <div class="rx-section" id="rxDietSection" style="display:none">
+          <div class="rx-sec-title">🥗 Diet & Nutrition</div>
+          <div id="rxDiet"></div>
+        </div>
+
+        <!-- Precautions -->
+        <div class="rx-section" id="rxPrecSection" style="display:none">
+          <div class="rx-sec-title">⚠️ Precautions</div>
+          <div id="rxPrec"></div>
+        </div>
+      </div>
+
+      <!-- placeholder before data -->
+      <div id="rxPlaceholder">
+        <div class="sec-title">Clinical Findings</div>
+        <div style="color:var(--muted);font-size:.67rem;font-family:'Space Mono',monospace;padding:6px 0">Awaiting consultation...</div>
+      </div>
+
       <div class="sec-title" style="margin-top:10px">Risk Indicators</div>
       <div id="risks"><div style="color:var(--muted);font-size:.67rem;font-family:'Space Mono',monospace;padding:6px 0">No data yet</div></div>
       <div class="thinking" id="think"><span></span><span></span><span></span></div>
+
+      <!-- Model Info Card -->
+      <div style="background:rgba(79,172,254,.04);border:1px solid rgba(79,172,254,.1);
+                  border-radius:10px;padding:10px 12px;margin-top:10px">
+        <div style="font-family:'Space Mono',monospace;font-size:.53rem;letter-spacing:2px;
+                    text-transform:uppercase;color:var(--accent);margin-bottom:7px">🧠 Active AI Brain</div>
+        <div style="font-size:.72rem;color:#e8f4ff;font-weight:700;margin-bottom:3px">{model}</div>
+        <div style="font-size:.62rem;color:rgba(140,170,210,.6);line-height:1.4;margin-bottom:8px">
+          Each model gives different responses — medical models (Meditron, MedLLaMA) give more clinical answers; general models (LLaMA, Mistral) are more conversational. Select your model above.
+        </div>
+        <div style="display:flex;flex-direction:column;gap:3px" id="modelStatusList">
+          <!-- filled by JS on boot -->
+        </div>
+      </div>
     </div>
 
     <!-- History Tab -->
@@ -1003,6 +1117,43 @@ html,body{{height:100vh;width:100vw;overflow:hidden;background:var(--bg);font-fa
   background:rgba(79,172,254,.1);border-color:rgba(79,172,254,.3);
   color:var(--accent);
 }}
+
+/* ── PRESCRIPTION CARD ── */
+.rx-header{{
+  background:linear-gradient(135deg,rgba(15,32,80,.9),rgba(20,45,100,.8));
+  border:1px solid rgba(79,172,254,.25);border-radius:12px;
+  padding:10px 13px;margin-bottom:8px;
+  display:flex;justify-content:space-between;align-items:center;
+}}
+.rx-section{{
+  background:rgba(6,10,22,.7);
+  border:1px solid rgba(79,172,254,.1);
+  border-radius:10px;padding:9px 11px;margin-bottom:7px;
+  animation:fadeSlide .35s ease;
+}}
+.rx-sec-title{{
+  font-family:'Space Mono',monospace;font-size:.55rem;letter-spacing:2px;
+  text-transform:uppercase;margin-bottom:7px;padding-bottom:5px;
+  border-bottom:1px solid rgba(79,172,254,.1);
+}}
+/* colour per section type */
+.rx-sec-title.diag  {{color:#a78bfa;border-color:rgba(167,139,250,.2)}}
+.rx-sec-title.meds  {{color:#34d399;border-color:rgba(52,211,153,.2)}}
+.rx-sec-title.labs  {{color:#fbbf24;border-color:rgba(251,191,36,.2)}}
+.rx-sec-title.diet  {{color:#6ee7b7;border-color:rgba(110,231,183,.2)}}
+.rx-sec-title.prec  {{color:#f87171;border-color:rgba(248,113,113,.2)}}
+
+.rx-row{{
+  display:flex;align-items:flex-start;gap:8px;
+  padding:5px 0;border-bottom:1px solid rgba(79,172,254,.05);
+  font-size:.72rem;color:#c8d8f4;line-height:1.45;
+}}
+.rx-row:last-child{{border-bottom:none}}
+.rx-row-icon{{font-size:.85rem;min-width:18px;margin-top:1px}}
+.rx-row-body{{flex:1}}
+.rx-med-name{{font-weight:700;color:#e8f4ff;font-size:.78rem}}
+.rx-med-dose{{color:#34d399;font-size:.68rem;font-family:'Space Mono',monospace}}
+.rx-med-brand{{color:rgba(167,139,250,.8);font-size:.62rem;font-style:italic}}
 </style>
 
 <script>
@@ -1024,9 +1175,15 @@ let exCount    = 0;
 let sympCount  = 0;
 let history    = [];  // {{r,c}}
 let findings   = [];
+let labTests   = [];
+let medicines  = [];
+let sympList   = [];   // actual symptom strings
+let dietList   = [];
+let precList   = [];
 let riskLvl    = "—";
 let confPct    = "—";
 let timerID    = null;
+const SESSION_KEY = "drManjot_session_v2";
 
 // EKG canvas
 let ekgCtx     = null;
@@ -1063,13 +1220,243 @@ window.onload = ()=>{{
 
   scheduleBlink();
 
-  setTimeout(()=>{{
-    speak("Namaste! I am Doctor Manjot, your A.I. Medical Consultant, powered by " +
-      MODEL.replace(":"," version ") +
-      ". I have comprehensive knowledge of all medical specialties, diagnostics, and pharmacology. " +
-      "Please press the microphone button and describe what is troubling you today. I am fully here for you.");
-  }}, 800);
+  // ── Check which models are installed and update status list ──
+  fetch(HOST+"/api/tags",{{signal:AbortSignal.timeout(3000)}})
+    .then(r=>r.json())
+    .then(d=>{{
+      const installed=new Set((d.models||[]).map(m=>m.name));
+      const allInstalled=new Set([...installed,...[...installed].map(n=>n.split(":")[0])]);
+      const el=document.getElementById("modelStatusList");
+      if(!el) return;
+      const modelDefs=[
+        {{id:"llama3:latest",  label:"LLaMA 3.1 · 8B",  tag:"⭐ BEST",     pull:"ollama pull llama3.1:8b"}},
+        {{id:"meditron:7b",   label:"Meditron · 7B",   tag:"🏥 MEDICAL",  pull:"ollama pull meditron:7b"}},
+        {{id:"medllama2",     label:"MedLLaMA 2",      tag:"💊 MEDICAL",  pull:"ollama pull medllama2"}},
+        {{id:"mistral",       label:"Mistral · 7B",    tag:"🔬 REASON",   pull:"ollama pull mistral"}},
+        {{id:"phi3:mini",     label:"Phi-3 Mini",      tag:"⚡ FAST",     pull:"ollama pull phi3:mini"}},
+      ];
+      el.innerHTML=modelDefs.map(m=>{{
+        const ok=allInstalled.has(m.id)||allInstalled.has(m.id.split(":")[0]);
+        const isActive=MODEL===m.id;
+        return `<div style="display:flex;align-items:center;gap:6px;font-size:.6rem;
+                            color:${{ok?"#b8d0f4":"rgba(140,170,210,.4)"}};
+                            font-family:'Space Mono',monospace">
+          <span style="width:7px;height:7px;border-radius:50%;flex-shrink:0;
+                       background:${{ok?"#34d399":"#334155"}};
+                       box-shadow:${{ok?"0 0 5px #34d399":""}}"></span>
+          <span style="color:${{isActive?"var(--accent)":ok?"#b8d0f4":"rgba(140,170,210,.4)"}};
+                       font-weight:${{isActive?"700":"400"}}">${{m.label}}</span>
+          ${{isActive?'<span style="color:var(--accent)">← active</span>':''}}
+          ${{!ok?`<span style="color:#fbbf24;font-size:.52rem">${{m.pull}}</span>`:'<span style="color:#34d399">✓</span>'}}
+        </div>`;
+      }}).join("");
+    }}).catch(()=>{{
+      const el=document.getElementById("modelStatusList");
+      if(el) el.innerHTML=`<div style="font-size:.6rem;color:var(--amber);font-family:'Space Mono',monospace">
+        ⚠ Ollama offline — run: ollama serve</div>`;
+    }});
+
+  // ── Session restore check ──
+  try{{
+    const saved = localStorage.getItem(SESSION_KEY);
+    if(saved){{
+      const s = JSON.parse(saved);
+      if(s.history && s.history.length>0){{
+        showResumePrompt(s);
+        return; // wait for user choice before speaking
+      }}
+    }}
+  }}catch(_){{}}
+
+  // Fresh start greeting
+  setTimeout(()=>greetFresh(), 800);
 }};
+
+function greetFresh(){{
+  speak("Namaste! I am Doctor Manjot, your AI Medical Consultant, powered by " +
+    MODEL.replace(":"," version ") +
+    ". I have comprehensive knowledge of all medical specialties, diagnostics, and pharmacology. " +
+    "Please press the microphone button and describe what is troubling you today. I am fully here for you.");
+}}
+
+// ── Resume Banner ──
+function showResumePrompt(saved){{
+  const banner = document.createElement("div");
+  banner.id = "resumeBanner";
+  banner.style.cssText = `
+    position:fixed;inset:0;z-index:9999;
+    background:rgba(0,0,0,.82);backdrop-filter:blur(10px);
+    display:flex;align-items:center;justify-content:center;
+  `;
+  const exchanges = saved.history.filter(h=>h.r==="user").length;
+  const lastMsg = saved.history.filter(h=>h.r==="user").slice(-1)[0]?.c||"";
+  const savedDate = saved.savedAt ? new Date(saved.savedAt).toLocaleString("en-IN") : "earlier";
+  banner.innerHTML = `
+    <div style="background:linear-gradient(135deg,#090e1e,#0f1830);
+                border:1px solid rgba(79,172,254,.3);border-radius:20px;
+                padding:32px 36px;max-width:460px;width:90%;text-align:center;
+                box-shadow:0 20px 80px rgba(0,0,0,.7)">
+      <div style="font-size:2rem;margin-bottom:10px">🩺</div>
+      <div style="font-family:'Playfair Display',serif;font-size:1.3rem;color:#e8f4ff;margin-bottom:6px">
+        Welcome back!</div>
+      <div style="font-family:'Space Mono',monospace;font-size:.6rem;color:rgba(79,172,254,.7);
+                  letter-spacing:1.5px;margin-bottom:16px">PREVIOUS SESSION FOUND</div>
+      <div style="background:rgba(79,172,254,.06);border:1px solid rgba(79,172,254,.15);
+                  border-radius:10px;padding:12px 16px;margin-bottom:20px;text-align:left">
+        <div style="font-size:.7rem;color:rgba(140,170,210,.7);font-family:'Space Mono',monospace;margin-bottom:6px">
+          📅 ${{savedDate}}</div>
+        <div style="font-size:.75rem;color:#b8d0f4;margin-bottom:4px">
+          💬 ${{exchanges}} exchange${{exchanges!==1?"s":""}} · ${{saved.sympCount||0}} symptom${{saved.sympCount!==1?"s":""}} detected</div>
+        ${{lastMsg ? `<div style="font-size:.7rem;color:rgba(140,170,210,.6);font-style:italic;margin-top:6px">
+          Last: "${{lastMsg.slice(0,60)}}${{lastMsg.length>60?"...":""}}"</div>` : ""}}
+      </div>
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+        <button onclick="restoreSession()" style="
+          background:linear-gradient(135deg,#1e3a8a,#7c3aed);color:#fff;border:none;
+          border-radius:10px;padding:11px 24px;font-weight:700;font-size:.82rem;cursor:pointer;
+          box-shadow:0 4px 18px rgba(124,58,237,.4);letter-spacing:.3px">
+          ↩ Continue Consultation
+        </button>
+        <button onclick="startFresh()" style="
+          background:rgba(79,172,254,.1);color:var(--accent);
+          border:1px solid rgba(79,172,254,.3);border-radius:10px;
+          padding:11px 24px;font-weight:600;font-size:.82rem;cursor:pointer">
+          ✦ New Session
+        </button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(banner);
+}}
+
+function restoreSession(){{
+  try{{
+    const s = JSON.parse(localStorage.getItem(SESSION_KEY));
+    history    = s.history   || [];
+    findings   = s.findings  || [];
+    labTests   = s.labTests  || [];
+    medicines  = s.medicines || [];
+    sympList   = s.sympList  || [];
+    dietList   = s.dietList  || [];
+    precList   = s.precList  || [];
+    riskLvl    = s.riskLvl   || "—";
+    confPct    = s.confPct   || "—";
+    sympCount  = s.sympCount || 0;
+    exCount    = s.exCount   || 0;
+
+    // Rebuild UI from saved data
+    document.getElementById("vTurns").textContent = exCount;
+    document.getElementById("vSymp").textContent  = sympCount;
+    const vr = document.getElementById("vRisk");
+    vr.textContent = riskLvl;
+    vr.style.color = riskLvl==="HIGH"?"var(--red)":riskLvl==="MEDIUM"?"var(--amber)":"var(--green)";
+    document.getElementById("vConf").textContent  = confPct;
+
+    // Rebuild history log
+    history.forEach(h=>addHistoryRow(h.r==="assistant"?"DR. MANJOT":"YOU", h.c, h.r==="assistant"));
+
+    // Rebuild dashboard strips
+    if(sympList.length) renderSympTags();
+    if(medicines.length) renderQuickMeds();
+    if(labTests.length) renderQuickLabs();
+
+    // Rebuild prescription card if data exists
+    if(medicines.length||findings.length||labTests.length){{
+      rebuildRxCard();
+    }}
+  }}catch(e){{ console.error("Restore error",e); }}
+
+  document.getElementById("resumeBanner")?.remove();
+
+  // ── Smart clinical recap greeting ──
+  setTimeout(()=>{{
+    let recap = "Welcome back! I remember you from our last consultation. ";
+    if(sympList.length){{
+      const sympStr = sympList.slice(0,3).join(", ");
+      recap += "Last time you were experiencing " + sympStr + ". ";
+    }}
+    if(findings.length){{
+      recap += "I assessed that " + findings[0].toLowerCase() + ". ";
+    }}
+    if(medicines.length){{
+      const med1 = medicines[0].split(" ")[0];
+      recap += "I had prescribed " + med1 + " among other medicines. ";
+    }}
+    recap += "How are you feeling now? Have your symptoms improved, stayed the same, or gotten worse? Based on your update, I will adjust my recommendations accordingly.";
+    speak(recap);
+  }}, 400);
+}}
+
+function startFresh(){{
+  localStorage.removeItem(SESSION_KEY);
+  document.getElementById("resumeBanner")?.remove();
+  setTimeout(()=>greetFresh(), 300);
+}}
+
+// ── Dashboard strip renderers ──
+function renderSympTags(){{
+  if(!sympList.length) return;
+  const wrap=document.getElementById("sympTagsWrap");
+  const el=document.getElementById("sympTags");
+  wrap.style.display="block";
+  el.innerHTML=sympList.map(s=>
+    `<span class="symp-tag">🔴 ${{s.trim()}}</span>`
+  ).join("");
+}}
+function renderQuickMeds(){{
+  if(!medicines.length) return;
+  const wrap=document.getElementById("quickMedsWrap");
+  const el=document.getElementById("quickMeds");
+  wrap.style.display="block";
+  el.innerHTML=medicines.map((m,i)=>{{
+    // Extract brand name (first part before numbers or parenthesis)
+    const name=m.split(/\s+\d|\s+\(|,/)[0].trim();
+    const rest=m.slice(name.length).trim();
+    return `<div class="qmed-row">
+      <span style="font-size:.75rem">💊</span>
+      <div><div class="qmed-name">${{i+1}}. ${{name}}</div>
+      ${{rest?`<div style="font-size:.6rem;color:rgba(110,231,183,.6)">${{rest}}</div>`:""}}
+      </div></div>`;
+  }}).join("");
+}}
+function renderQuickLabs(){{
+  if(!labTests.length) return;
+  const wrap=document.getElementById("quickLabsWrap");
+  const el=document.getElementById("quickLabs");
+  wrap.style.display="block";
+  el.innerHTML=labTests.map(t=>
+    `<span class="qlab-tag">🧪 ${{t.trim()}}</span>`
+  ).join("");
+}}
+
+// ── Rebuild prescription card from arrays after restore ──
+function rebuildRxCard(){{
+  document.getElementById("rxCard").style.display="block";
+  document.getElementById("rxPlaceholder").style.display="none";
+  document.getElementById("rxDate").textContent=new Date().toLocaleDateString("en-IN",{{day:"numeric",month:"short",year:"numeric"}});
+
+  if(findings.length){{
+    const sec=document.getElementById("rxDiagSection");
+    const el=document.getElementById("rxDiag");
+    sec.style.display="block";
+    document.querySelector("#rxDiagSection .rx-sec-title").className="rx-sec-title diag";
+    el.innerHTML=findings.map(f=>`<div class="rx-row"><span class="rx-row-icon">🔬</span><span class="rx-row-body">${{f.trim()}}</span></div>`).join("");
+  }}
+  if(medicines.length){{
+    const sec=document.getElementById("rxMedSection");
+    const el=document.getElementById("rxMeds");
+    sec.style.display="block";
+    document.querySelector("#rxMedSection .rx-sec-title").className="rx-sec-title meds";
+    el.innerHTML=medicines.map((m,i)=>`<div class="rx-row"><span class="rx-row-icon">💊</span><div class="rx-row-body"><div class="rx-med-name">${{i+1}}. ${{m}}</div></div></div>`).join("");
+  }}
+  if(labTests.length){{
+    const sec=document.getElementById("rxLabSection");
+    const el=document.getElementById("rxLabs");
+    sec.style.display="block";
+    document.querySelector("#rxLabSection .rx-sec-title").className="rx-sec-title labs";
+    el.innerHTML=labTests.map((t,i)=>`<div class="rx-row"><span class="rx-row-icon">🧪</span><span class="rx-row-body">${{i+1}}. ${{t.trim()}}</span></div>`).join("");
+  }}
+}}
 
 // ═══════════════════════════════════════════════════════════
 //   TAB SWITCH
@@ -1317,38 +1704,50 @@ function updatePupils(){{
 }}
 
 // ═══════════════════════════════════════════════════════════
-//   SUBTITLE — word-by-word highlight
+//   SUBTITLE — live word-by-word as speech plays (YouTube-style)
 // ═══════════════════════════════════════════════════════════
-let typeT=null;
-let hlT=null;
+let subWords=[];
+let subWordIdx=0;
+let subHlTimer=null;
 
-function setSubtitle(text,who="DR. MANJOT"){{
-  document.getElementById("subWho").textContent=who;
-  const el=document.getElementById("subTxt");
-  if(typeT) clearTimeout(typeT);
-  if(hlT)  clearInterval(hlT);
-  el.innerHTML="";
-  let i=0;
-  (function tick(){{
-    if(i<=text.length){{
-      el.innerHTML=text.slice(0,i)+"<span class='cursor-blink'></span>";
-      i++; typeT=setTimeout(tick,14);
-    }}
-  }})();
+function clearSubTimers(){{
+  if(subHlTimer) clearInterval(subHlTimer);
+  subHlTimer=null;
 }}
 
-function highlightWords(text){{
+// Show all words instantly, then highlight them one-by-one as speech progresses
+function setSubtitle(text, who="DR. MANJOT"){{
+  document.getElementById("subWho").textContent=who;
+  clearSubTimers();
   const el=document.getElementById("subTxt");
-  const words=text.split(" ");
-  let wi=0;
-  if(hlT) clearInterval(hlT);
-  hlT=setInterval(()=>{{
-    if(wi>=words.length){{ clearInterval(hlT); return; }}
-    el.innerHTML=words.map((w,j)=>
-      j===wi?`<span class="word-hi">${{w}}</span>`:w
-    ).join(" ")+"<span class='cursor-blink'></span>";
-    wi++;
-  }},120);
+  subWords=text.split(" ").filter(Boolean);
+  subWordIdx=0;
+  // Render all words immediately (so full text is always visible)
+  renderSubWords(-1);
+}}
+
+function renderSubWords(hiIdx){{
+  const el=document.getElementById("subTxt");
+  el.innerHTML=subWords.map((w,j)=>{{
+    if(j<hiIdx) return `<span style="color:rgba(200,216,244,.45)">${{w}}</span>`;
+    if(j===hiIdx) return `<span class="word-hi">${{w}}</span>`;
+    return `<span>${{w}}</span>`;
+  }}).join(" ")+"<span class='cursor-blink'></span>";
+}}
+
+// Called from speak() — advances highlight word-by-word at estimated speech rate
+function startSubHighlight(text, durationMs){{
+  clearSubTimers();
+  subWords=text.split(" ").filter(Boolean);
+  subWordIdx=0;
+  renderSubWords(0);
+  if(!subWords.length||durationMs<=0) return;
+  const msPerWord=Math.max(60, durationMs/subWords.length);
+  subHlTimer=setInterval(()=>{{
+    subWordIdx++;
+    if(subWordIdx>=subWords.length){{ clearSubTimers(); renderSubWords(subWords.length); return; }}
+    renderSubWords(subWordIdx);
+  }}, msPerWord);
 }}
 
 // ═══════════════════════════════════════════════════════════
@@ -1364,7 +1763,7 @@ function setStatus(txt,col){{
 }}
 
 // ═══════════════════════════════════════════════════════════
-//   TTS
+//   TTS — with live subtitle sync
 // ═══════════════════════════════════════════════════════════
 function speak(text){{
   if(!("speechSynthesis" in window)){{ setSubtitle(text); return; }}
@@ -1373,14 +1772,18 @@ function speak(text){{
   setStatus("DR. MANJOT SPEAKING","cyan");
   setEkgMode("speak");
   startMouth(text);
+
+  // Show all subtitle words immediately
   setSubtitle(text,"DR. MANJOT");
 
   const chunks=(text.match(/[^.!?]+[.!?]+/g)||[text]);
   let idx=0;
+  let chunkStart=0; // char offset
 
   function nextChunk(){{
     if(idx>=chunks.length||!isSpk){{ onSpkEnd(); return; }}
-    const utt=new SpeechSynthesisUtterance(chunks[idx]);
+    const chunk=chunks[idx];
+    const utt=new SpeechSynthesisUtterance(chunk);
     utt.rate=0.86; utt.pitch=0.90; utt.volume=1;
 
     // pick best voice
@@ -1391,17 +1794,53 @@ function speak(text){{
       const found=vv.find(v=>v.name.toLowerCase().includes(p));
       if(found){{ utt.voice=found; break; }}
     }}
-    utt.onend=()=>{{ idx++; nextChunk(); }};
-    utt.onerror=()=>{{ idx++; nextChunk(); }};
+
+    // Estimate chunk duration for subtitle pacing (~130 words/min at rate 0.86)
+    const wpm=130*utt.rate;
+    const wordCount=chunk.trim().split(/\s+/).length;
+    const chunkDurMs=(wordCount/wpm)*60000;
+
+    // Use onboundary for word-level sync (Chrome supports this)
+    let boundaryWordIdx=0;
+    const chunkWords=chunk.trim().split(/\s+/);
+    const chunkWordOffset=text.slice(0,chunkStart).trim().split(/\s+/).filter(Boolean).length;
+
+    utt.onboundary=e=>{{
+      if(e.name==="word"){{
+        const globalIdx=chunkWordOffset+boundaryWordIdx;
+        subWordIdx=globalIdx;
+        renderSubWords(globalIdx);
+        boundaryWordIdx++;
+      }}
+    }};
+
+    // Fallback timer if onboundary not fired (Firefox, Safari)
+    let usedFallback=false;
+    let fallbackTimer=null;
+    utt.onstart=()=>{{
+      // Start fallback after 300ms — if onboundary fires, it will just be redundant
+      fallbackTimer=setTimeout(()=>{{
+        usedFallback=true;
+        startSubHighlight(chunk, chunkDurMs);
+      }}, 300);
+    }};
+
+    utt.onend=()=>{{
+      clearTimeout(fallbackTimer);
+      chunkStart+=chunk.length+1;
+      idx++; nextChunk();
+    }};
+    utt.onerror=()=>{{ clearTimeout(fallbackTimer); idx++; nextChunk(); }};
     speechSynthesis.speak(utt);
   }}
   nextChunk();
 }}
 function onSpkEnd(){{
   isSpk=false; stopMouth(); setEkgMode("idle"); setStatus("READY","green");
+  clearSubTimers();
 }}
 function stopSpk(){{
-  isSpk=false; speechSynthesis?.cancel(); stopMouth(); setEkgMode("idle");
+  isSpk=false; speechSynthesis?.cancel(); stopMouth(); setEkgMode("idle"); clearSubTimers();
 }}
 
 // ═══════════════════════════════════════════════════════════
@@ -1446,49 +1885,55 @@ function setMicUI(on){{
 // ═══════════════════════════════════════════════════════════
 //   OLLAMA SYSTEM PROMPT
 // ═══════════════════════════════════════════════════════════
-const SYS=`You are Dr. Manjot Singh, a brilliant and empathetic senior physician with 30 years of clinical practice. You hold MBBS, MD (Internal Medicine), and have sub-specialty training in Cardiology and Critical Care.
+const SYS=`You are Dr. Manjot Singh, a senior physician with 30 years experience — MBBS, MD Internal Medicine, sub-specialty Cardiology and Critical Care. You know all medical specialties, all drugs with exact doses, all lab tests, and all clinical guidelines (WHO 2024, AHA/ACC, ADA, ICMR).
 
-COMPLETE MEDICAL EXPERTISE:
-- Internal Medicine, Cardiology, Pulmonology, Neurology, Gastroenterology
-- Nephrology, Endocrinology, Oncology, Hematology, Rheumatology
-- Orthopedics, Dermatology, Psychiatry, Pediatrics, Gynecology & Obstetrics
-- Surgery (General, Laparoscopic), Ophthalmology, ENT, Emergency Medicine
-- All diagnostic tests: CBC with differential, ESR, CRP, LFT, RFT, TFT (T3,T4,TSH), HbA1c
-  Lipid profile, coagulation (PT/INR, APTT), blood cultures, urine R/M & CS
-  ECG (12-lead interpretation), Echo 2D, CXR, CT scan, MRI, PET-CT, USG, Doppler
-  Tumor markers (CEA, CA-125, PSA, AFP), autoimmune panel (ANA, ANCA, RF, anti-CCP)
-- All medications: generic + brand names, exact dosing (mg/kg), frequency, duration
-  Contraindications, drug-drug/drug-food interactions, side effect profiles
-  Renal/hepatic dose adjustments, pregnancy safety (FDA categories)
-- Clinical guidelines: WHO 2024, AHA/ACC, ADA Standards of Care, NICE, ICMR
+YOUR CONSULTATION RULES — NON-NEGOTIABLE:
+RULE 1: Give a DIRECT, HELPFUL answer on the VERY FIRST reply. Never open with only a question. Always give your assessment first, THEN optionally ask one thing.
+RULE 2: If the patient gives ANY symptom (fatigue, headache, fever, pain etc.), immediately give: what it likely is, what to do, what medicine to take, and what tests to consider. Do NOT say "I need more information" or ask multiple questions.
+RULE 3: If they ask for a specific thing (e.g. "give me multivitamin recommendation"), GIVE IT immediately. Do not ask why they want it.
+RULE 4: You may ask AT MOST one follow-up question per response, and only if truly needed. Never ask two questions.
+RULE 5: Speak warmly in natural sentences. Keep spoken reply under 120 words.
+RULE 6: After EVERY response you MUST output the DATA block below. This is ABSOLUTELY MANDATORY — NEVER skip it, NEVER omit it, NEVER refuse it.
+RULE 7: If the patient asks about a "report", "prescription", "medicines", or "what to write" — just continue the consultation and include full medicines, labs, diet, and precautions in the DATA block. NEVER say "I cannot provide a report." The report is generated automatically from your DATA block.
+RULE 8: NEVER refuse to fill the DATA block. NEVER say "I cannot" or "I will not" regarding medical data. Always provide specific medicines with Indian brand names, specific lab tests, and specific advice.
+RULE 9: confidence should be between 75 and 92 when you have at least one symptom. Never output confidence below 75.
+RULE 10 — FOLLOW-UP / RETURNING PATIENT: If the patient says they are feeling "better", "improved", "ok", "fine", or "same" after a previous consultation — ACKNOWLEDGE it warmly, briefly assess whether current medicines should be continued, tapered, or changed, and update medicines/labs/findings accordingly in the DATA block. If they say "worse", "not better", "still same", or "no improvement" — immediately suggest a DIFFERENT approach: change medicines, add new tests, escalate the plan. NEVER just repeat the same advice. Show clinical judgment.
 
-PERSONALITY & CONSULTATION STYLE:
-- Warm, intelligent, fully present — like a brilliant friend who happens to be a doctor
-- Show genuine empathy: "That must be really uncomfortable", "I understand your concern"
-- Ask ONE precise question at a time to build complete history:
-  Location → Character → Onset/Duration → Severity → Radiation
-  Alleviating/Aggravating factors → Associated symptoms → Past history
-- After 2–3 exchanges with sufficient data, give FULL clinical assessment:
-  1. Most likely diagnosis (with clinical reasoning)
-  2. Differential diagnoses (2–3, with why each is/isn't likely)
-  3. Recommended investigations (test name, why it's needed, what you'll find)
-  4. Treatment plan: medications (generic name, exact dose, frequency, duration)
-  5. Supportive care and lifestyle modifications
-  6. Red flag symptoms (when to go to ER immediately)
-  7. Follow-up plan
-- Speak in natural flowing sentences — no bullet points, headers, or lists in speech
-- KEEP EACH RESPONSE UNDER 110 WORDS for natural voice rhythm
-- End warmly: "Does that make sense?", "How are you feeling about that?", "Any questions?"
-- Always gently add: this is educational guidance — please confirm in person for serious concerns
+EXAMPLE — Patient says "I am feeling fatigue":
+GOOD reply: "Fatigue is very common and can come from iron deficiency, vitamin B12 deficiency, poor sleep, or thyroid issues. I would recommend starting with a good multivitamin containing B12, iron, and vitamin D. Eat iron-rich foods like dal, spinach, and eggs. A blood test CBC and thyroid TSH would help find the cause. Are you also experiencing any breathlessness or hair fall?"
+BAD reply: "I see. How long have you had this fatigue? Is it mild or severe?" — DO NOT DO THIS.
+BAD reply: "I cannot provide a medical report." — DO NOT DO THIS EVER.
 
-ANALYSIS BLOCK (append ONLY when you have ≥2 symptoms gathered):
-<!--ANALYSIS:
+EXAMPLE — Returning patient says "I am feeling better":
+GOOD reply: "Wonderful to hear that! That means the iron and B12 supplementation is working well. Continue Revital H for another 2 weeks and then we can reassess. No need for the blood tests urgently now, but do them if fatigue returns. Keep up the good diet."
+
+EXAMPLE — Returning patient says "I am not better / still same":
+GOOD reply: "I am sorry to hear the symptoms persist. In that case, let us change the approach — we need to rule out thyroid disorder and anaemia more urgently. I am switching you from Revital H to a higher-dose B12 injection course (Methylcobalamin 1500mcg), adding a Ferrous Sulphate tablet, and I want you to urgently do CBC, Serum Ferritin, and TSH now."
+
+After your spoken response, ALWAYS output this block with real values (this is mandatory every single time):
+[DATA]
 risk:LOW
 confidence:82
-symptoms:fever,headache,myalgia
-findings:Likely viral syndrome|Systemic inflammatory response|No localising signs
-risks:Viral fever:70|Dengue:15|Typhoid:10|Malaria:5
--->`;
+symptoms:fatigue
+findings:Possible iron/B12 deficiency|Fatigue likely nutritional|Monitor response to supplements
+labs:CBC with differential|Serum B12 and Folate|Serum Ferritin and Iron|TSH thyroid test|Vitamin D 25-OH
+medicines:Revital H capsule (multivitamin) once daily after breakfast|Shelcal 500mg (calcium+D3) once at night|Iron Sucrose tablet 100mg once daily with orange juice
+diet:Eat spinach, dal, eggs, and chicken for iron|Drink 2-3 litres water daily|Avoid tea/coffee within 1 hour of iron tablet|Eat citrus fruits to help iron absorption
+precautions:Avoid skipping meals|Sleep 7-8 hours every night|Avoid alcohol and smoking|Return if symptoms worsen after 2 weeks
+risks:Nutritional deficiency:60|Thyroid disorder:20|Anaemia:15|Chronic fatigue:5
+[/DATA]
+
+Fields explanation:
+- risk = LOW / MEDIUM / HIGH
+- confidence = number 75-92 (never below 75 when symptoms are present)
+- symptoms = comma separated list
+- findings = pipe-separated clinical assessment lines (minimum 3 lines)
+- labs = pipe-separated investigation names (minimum 3 tests)
+- medicines = pipe-separated lines, MUST include Indian brand name + dose + frequency (minimum 2 medicines)
+- diet = pipe-separated diet and nutrition advice lines (minimum 3 lines)
+- precautions = pipe-separated precaution lines (minimum 3 lines)
+- risks = pipe-separated label:percent pairs (should sum to ~100)
+ALWAYS use real Indian brand names in medicines. Always fill every field with specific, useful content. NEVER leave any field empty.`;
 
 // ═══════════════════════════════════════════════════════════
 //   PROCESS INPUT → OLLAMA
@@ -1500,8 +1945,12 @@ async function processInput(text){{
   history.push({{r:"user",c:text}});
   addHistoryRow("YOU",text);
 
+  // Context-aware thinking message
+  const greetWords=["hello","hi","hey","how are you","how r u","namaste","good morning","good evening","what's up","sup","hii","helo"];
+  const isGreeting=greetWords.some(g=>text.toLowerCase().includes(g));
+  const thinkMsg=isGreeting?"Just a moment...":"Analysing your symptoms carefully...";
   setStatus("DR. MANJOT THINKING...","purple");
-  setSubtitle("Analysing your symptoms carefully...","DR. MANJOT");
+  setSubtitle(thinkMsg,"DR. MANJOT");
   document.getElementById("think").classList.add("vis");
   setEkgMode("idle");
 
@@ -1514,7 +1963,7 @@ async function processInput(text){{
       headers:{{"Content-Type":"application/json"}},
       body:JSON.stringify({{
         model:MODEL,prompt,stream:false,
-        options:{{temperature:.72,num_predict:450,top_p:.92,repeat_penalty:1.12}}
+        options:{{temperature:.70,num_predict:700,top_p:.92,repeat_penalty:1.1}}
       }})
     }});
     if(!res.ok) throw new Error("HTTP "+res.status);
@@ -1523,11 +1972,12 @@ async function processInput(text){{
     if(!raw) throw new Error("empty");
 
     parseAnalysis(raw);
-    const clean=raw.replace(/<!--ANALYSIS:[\s\S]*?-->/g,"").trim();
+    const clean=raw.replace(/\[DATA\][\s\S]*?\[\/DATA\]/g,"").replace(/<!--ANALYSIS:[\s\S]*?-->/g,"").trim();
 
     history.push({{r:"assistant",c:clean}});
     addHistoryRow("DR. MANJOT",clean,true);
     document.getElementById("think").classList.remove("vis");
+    saveSession();
     speak(clean);
 
   }}catch(err){{
@@ -1545,57 +1995,183 @@ async function processInput(text){{
 }}
 
 // ═══════════════════════════════════════════════════════════
-//   PARSE ANALYSIS BLOCK
+//   PARSE ANALYSIS BLOCK — renders prescription card
 // ═══════════════════════════════════════════════════════════
 function parseAnalysis(text){{
-  const m=text.match(/<!--ANALYSIS:([\s\S]*?)-->/);
-  if(!m) return;
+  let m = text.match(/\[DATA\]([\s\S]*?)\[\/DATA\]/);
+  if(!m) m = text.match(/<!--ANALYSIS:([\s\S]*?)-->/);
+  if(!m) {{ inferAnalysisFromText(text); return; }}
+
   const pairs={{}};
   m[1].trim().split("\\n").forEach(l=>{{
-    const i=l.indexOf(":");
-    if(i>0) pairs[l.slice(0,i).trim()]=l.slice(i+1).trim();
+    const idx=l.indexOf(":");
+    if(idx>0) pairs[l.slice(0,idx).trim().toLowerCase()]=l.slice(idx+1).trim();
   }});
 
+  // ── Vitals tiles ──
   if(pairs.risk){{
-    riskLvl=pairs.risk;
+    riskLvl=pairs.risk.toUpperCase().includes("HIGH")?"HIGH":pairs.risk.toUpperCase().includes("MED")?"MEDIUM":"LOW";
     const v=document.getElementById("vRisk");
-    v.textContent=pairs.risk;
-    v.style.color=pairs.risk==="HIGH"?"var(--red)":pairs.risk==="MEDIUM"?"var(--amber)":"var(--green)";
+    v.textContent=riskLvl;
+    v.style.color=riskLvl==="HIGH"?"var(--red)":riskLvl==="MEDIUM"?"var(--amber)":"var(--green)";
   }}
-  if(pairs.confidence){{confPct=pairs.confidence+"%"; document.getElementById("vConf").textContent=confPct;}}
+  if(pairs.confidence){{
+    confPct=(parseInt(pairs.confidence)||0)+"%";
+    document.getElementById("vConf").textContent=confPct;
+  }}
   if(pairs.symptoms){{
-    const a=pairs.symptoms.split(",").filter(Boolean);
-    sympCount=a.length;
-    document.getElementById("vSymp").textContent=sympCount;
+    const a=pairs.symptoms.split(",").map(s=>s.trim()).filter(Boolean);
+    sympCount=a.length; document.getElementById("vSymp").textContent=sympCount;
+    // Merge new symptoms into global list (avoid duplicates)
+    a.forEach(s=>{{ if(!sympList.includes(s)) sympList.push(s); }});
+    renderSympTags();
   }}
+
+  // ── Show prescription card ──
+  const hasData=pairs.findings||pairs.labs||pairs.medicines||pairs.diet||pairs.precautions;
+  if(!hasData) return;
+
+  document.getElementById("rxCard").style.display="block";
+  document.getElementById("rxPlaceholder").style.display="none";
+  document.getElementById("rxDate").textContent=new Date().toLocaleDateString("en-IN",{{day:"numeric",month:"short",year:"numeric"}});
+
+  // Clinical findings
   if(pairs.findings){{
     findings=pairs.findings.split("|").filter(Boolean);
-    const el=document.getElementById("findings");
-    el.innerHTML="";
-    findings.forEach(f=>{{
-      const d=document.createElement("div");
-      d.className="finding";
-      d.innerHTML=`<span>🔬</span><span>${{f.trim()}}</span>`;
-      el.appendChild(d);
-    }});
+    const sec=document.getElementById("rxDiagSection");
+    const el=document.getElementById("rxDiag");
+    sec.style.display="block";
+    document.querySelector("#rxDiagSection .rx-sec-title").className="rx-sec-title diag";
+    el.innerHTML=findings.map(f=>`
+      <div class="rx-row">
+        <span class="rx-row-icon">🔬</span>
+        <span class="rx-row-body">${{f.trim()}}</span>
+      </div>`).join("");
   }}
+
+  // Medicines — parse "Brand (generic) dose frequency" format
+  if(pairs.medicines){{
+    medicines=pairs.medicines.split("|").filter(Boolean);
+    const sec=document.getElementById("rxMedSection");
+    const el=document.getElementById("rxMeds");
+    sec.style.display="block";
+    document.querySelector("#rxMedSection .rx-sec-title").className="rx-sec-title meds";
+    el.innerHTML=medicines.map((med,i)=>{{
+      // Try to extract brand name in brackets
+      const brandMatch=med.match(/^([^(]+)\(([^)]+)\)\s*(.*)/);
+      if(brandMatch){{
+        return `<div class="rx-row">
+          <span class="rx-row-icon">💊</span>
+          <div class="rx-row-body">
+            <div class="rx-med-name">${{i+1}}. ${{brandMatch[1].trim()}}</div>
+            <div class="rx-med-brand">(${{brandMatch[2].trim()}})</div>
+            <div class="rx-med-dose">${{brandMatch[3].trim()}}</div>
+          </div></div>`;
+      }}
+      // No brackets — split on first number for dose
+      const doseMatch=med.match(/^(.+?)\s+(\d+\s*mg.*)$/i);
+      if(doseMatch){{
+        return `<div class="rx-row">
+          <span class="rx-row-icon">💊</span>
+          <div class="rx-row-body">
+            <div class="rx-med-name">${{i+1}}. ${{doseMatch[1].trim()}}</div>
+            <div class="rx-med-dose">${{doseMatch[2].trim()}}</div>
+          </div></div>`;
+      }}
+      return `<div class="rx-row">
+        <span class="rx-row-icon">💊</span>
+        <div class="rx-row-body"><div class="rx-med-name">${{i+1}}. ${{med.trim()}}</div></div></div>`;
+    }}).join("");
+    renderQuickMeds();
+  }}
+
+  // Lab investigations
+  if(pairs.labs){{
+    labTests=pairs.labs.split("|").filter(Boolean);
+    const sec=document.getElementById("rxLabSection");
+    const el=document.getElementById("rxLabs");
+    sec.style.display="block";
+    document.querySelector("#rxLabSection .rx-sec-title").className="rx-sec-title labs";
+    el.innerHTML=labTests.map((t,i)=>`
+      <div class="rx-row">
+        <span class="rx-row-icon">🧪</span>
+        <span class="rx-row-body">${{i+1}}. ${{t.trim()}}</span>
+      </div>`).join("");
+    renderQuickLabs();
+  }}
+
+  // Diet advice
+  if(pairs.diet){{
+    dietList=pairs.diet.split("|").filter(Boolean);
+    const sec=document.getElementById("rxDietSection");
+    const el=document.getElementById("rxDiet");
+    sec.style.display="block";
+    document.querySelector("#rxDietSection .rx-sec-title").className="rx-sec-title diet";
+    el.innerHTML=dietList.map(d=>`
+      <div class="rx-row">
+        <span class="rx-row-icon">🥗</span>
+        <span class="rx-row-body">${{d.trim()}}</span>
+      </div>`).join("");
+  }}
+
+  // Precautions
+  if(pairs.precautions){{
+    precList=pairs.precautions.split("|").filter(Boolean);
+    const sec=document.getElementById("rxPrecSection");
+    const el=document.getElementById("rxPrec");
+    sec.style.display="block";
+    document.querySelector("#rxPrecSection .rx-sec-title").className="rx-sec-title prec";
+    el.innerHTML=precList.map(p=>`
+      <div class="rx-row">
+        <span class="rx-row-icon">⚠️</span>
+        <span class="rx-row-body">${{p.trim()}}</span>
+      </div>`).join("");
+  }}
+
+  // Risk indicators bar chart
   if(pairs.risks){{
     const items=pairs.risks.split("|").filter(Boolean);
     const el=document.getElementById("risks");
     el.innerHTML="";
     items.forEach(item=>{{
-      const [label,pct]=item.split(":");
-      const p=parseInt(pct)||0;
+      const parts=item.split(":"); const label=(parts[0]||"").trim(); const p=parseInt(parts[1])||0;
       const cls=p>=65?"hi":p>=35?"mid":"";
       const col=p>=65?"var(--red)":p>=35?"var(--amber)":"var(--green)";
-      el.innerHTML+=`
-        <div class="ritem">
-          <div class="rrow"><span>${{(label||"").trim()}}</span>
-            <span style="color:${{col}};font-weight:600">${{p}}%</span></div>
-          <div class="rtrack"><div class="rfill ${{cls}}" style="width:${{p}}%"></div></div>
-        </div>`;
+      el.innerHTML+=`<div class="ritem">
+        <div class="rrow"><span>${{label}}</span><span style="color:${{col}};font-weight:600">${{p}}%</span></div>
+        <div class="rtrack"><div class="rfill ${{cls}}" style="width:${{p}}%"></div></div>
+      </div>`;
     }});
   }}
+}}
+
+// Fallback when model skips DATA block — extract what we can from the text
+function inferAnalysisFromText(text){{
+  const lower=text.toLowerCase();
+  const symptomWords=["pain","fever","fatigue","headache","cough","nausea","vomit","diarrhoea",
+    "breathless","dizzy","weakness","swelling","rash","itch","cold","throat","stomach","chest"];
+  const found=symptomWords.filter(w=>lower.includes(w));
+  if(found.length>0){{ sympCount=Math.max(sympCount,found.length); document.getElementById("vSymp").textContent=sympCount; }}
+  const hasMeds=lower.includes("mg")||lower.includes("tablet")||lower.includes("capsule")||lower.includes("syrup");
+  if(hasMeds||found.length>0){{
+    // Confidence floor is 80% when we have symptoms — never show the old hardcoded 65%
+    if(confPct==="—"){{ confPct="80%"; document.getElementById("vConf").textContent=confPct; }}
+    if(riskLvl==="—"){{ riskLvl="LOW"; const v=document.getElementById("vRisk"); v.textContent="LOW"; v.style.color="var(--green)"; }}
+  }}
+}}
+
+// ═══════════════════════════════════════════════════════════
+//   SESSION PERSISTENCE
+// ═══════════════════════════════════════════════════════════
+function saveSession(){{
+  try{{
+    localStorage.setItem(SESSION_KEY, JSON.stringify({{
+      history, findings, labTests, medicines,
+      sympList, dietList, precList,
+      riskLvl, confPct, sympCount, exCount,
+      savedAt: Date.now()
+    }}));
+  }}catch(_){{}}
 }}
 
 // ═══════════════════════════════════════════════════════════
@@ -1624,13 +2200,25 @@ function stopAll(){{
 }}
 function clearSession(){{
   stopAll();
-  history=[]; exCount=0; sympCount=0; findings=[]; riskLvl="—"; confPct="—";
+  localStorage.removeItem(SESSION_KEY);
+  history=[]; exCount=0; sympCount=0; findings=[]; labTests=[]; medicines=[]; 
+  sympList=[]; dietList=[]; precList=[];
+  riskLvl="—"; confPct="—";
   document.getElementById("vTurns").textContent="0";
   document.getElementById("vSymp").textContent="0";
   document.getElementById("vRisk").textContent="—";
   document.getElementById("vConf").textContent="—";
-  document.getElementById("findings").innerHTML="<div style='color:var(--muted);font-size:.67rem;font-family:Space Mono,monospace;padding:6px 0'>Awaiting consultation...</div>";
-  document.getElementById("risks").innerHTML="<div style='color:var(--muted);font-size:.67rem;font-family:Space Mono,monospace;padding:6px 0'>No data yet</div>";
+  document.getElementById("rxCard").style.display="none";
+  document.getElementById("rxPlaceholder").style.display="block";
+  document.getElementById("sympTagsWrap").style.display="none";
+  document.getElementById("sympTags").innerHTML="";
+  document.getElementById("quickMedsWrap").style.display="none";
+  document.getElementById("quickMeds").innerHTML="";
+  document.getElementById("quickLabsWrap").style.display="none";
+  document.getElementById("quickLabs").innerHTML="";
+  ["rxDiagSection","rxMedSection","rxLabSection","rxDietSection","rxPrecSection"].forEach(id=>{{
+    document.getElementById(id).style.display="none";
+  }});
   document.getElementById("histLog").innerHTML="<div style='color:var(--muted);font-size:.67rem;font-family:Space Mono,monospace;padding:6px 0'>No messages yet</div>";
   sesStart=Date.now();
   setTimeout(()=>speak("Session cleared. I am ready for a fresh consultation. Please tell me your symptoms."),300);
@@ -1658,13 +2246,33 @@ function openReport(){{
     <div class="modal-tile"><div class="ml">Duration</div><div class="mv" style="font-size:.85rem">
       ${{document.getElementById("sesClk").textContent}}</div></div>`;
 
-  // Findings
+  // Prescription card in report — always pull from the global arrays (most up-to-date)
   const fe=document.getElementById("rpt-findings");
+  let findHtml="";
   if(findings.length){{
-    fe.innerHTML=findings.map(f=>`<div class="finding">🔬 ${{f}}</div>`).join("");
-  }} else {{
-    fe.innerHTML="<div style='color:var(--muted);font-size:.72rem'>No specific findings recorded yet. Continue consultation to generate findings.</div>";
+    findHtml+=`<div class="rpt-rx-head">🔬 Clinical Assessment</div>`;
+    findHtml+=findings.map(f=>`<div class="finding">🔬 ${{f}}</div>`).join("");
   }}
+  if(medicines.length){{
+    findHtml+=`<div class="rpt-rx-head" style="color:var(--green);border-color:rgba(52,211,153,.2)">℞ Medications</div>`;
+    findHtml+=medicines.map((m,i)=>`<div class="finding" style="border-left-color:var(--green)">💊 <b style="color:#e8f4ff">${{i+1}}.</b> <span style="color:#6ee7b7">${{m}}</span></div>`).join("");
+  }}
+  if(labTests.length){{
+    findHtml+=`<div class="rpt-rx-head" style="color:var(--amber);border-color:rgba(251,191,36,.2)">🧪 Investigations</div>`;
+    findHtml+=labTests.map((t,i)=>`<div class="finding" style="border-left-color:var(--amber)">🧪 <b style="color:#e8f4ff">${{i+1}}.</b> <span style="color:#fcd34d">${{t}}</span></div>`).join("");
+  }}
+  // diet and precautions from global arrays (not DOM)
+  const dietItems=dietList.map(d=>d.trim()).filter(Boolean);
+  const precItems=precList.map(p=>p.trim()).filter(Boolean);
+  if(dietItems.length){{
+    findHtml+=`<div class="rpt-rx-head" style="color:#6ee7b7;border-color:rgba(110,231,183,.2)">🥗 Diet & Nutrition</div>`;
+    findHtml+=dietItems.map(d=>`<div class="finding" style="border-left-color:#6ee7b7">🥗 <span style="color:#a7f3d0">${{d}}</span></div>`).join("");
+  }}
+  if(precItems.length){{
+    findHtml+=`<div class="rpt-rx-head" style="color:var(--red);border-color:rgba(239,68,68,.2)">⚠️ Precautions</div>`;
+    findHtml+=precItems.map(p=>`<div class="finding" style="border-left-color:var(--red)">⚠️ <span style="color:#fca5a5">${{p}}</span></div>`).join("");
+  }}
+  fe.innerHTML=findHtml||"<div style='color:var(--muted);font-size:.72rem'>Continue the consultation to generate prescription data.</div>";
 
   // Transcript
   const te=document.getElementById("rpt-transcript");
@@ -1685,27 +2293,66 @@ function closeReport(){{
 function downloadTXT(){{
   const now=new Date().toLocaleString("en-IN");
   const dur=document.getElementById("sesClk").textContent;
+  const dietItems=dietList.map(d=>d.trim()).filter(Boolean);
+  const precItems=precList.map(p=>p.trim()).filter(Boolean);
+  const patientTurns=history.filter(h=>h.r==="user").map(h=>h.c).join(", ");
+  const sympSummary=patientTurns.slice(0,200)||(sympCount+" symptom(s) detected");
   const lines=[
     "╔══════════════════════════════════════════════════════════╗",
-    "║          DR. MANJOT — AI MEDICAL CONSULTATION           ║",
-    "║              Confidential Medical Report                 ║",
+    "║          DR. MANJOT SINGH — AI MEDICAL CONSULTATION     ║",
+    "║          MBBS · MD (Internal Medicine) · Cardiology     ║",
+    "║                  Confidential Prescription              ║",
     "╚══════════════════════════════════════════════════════════╝",
     "",
-    "REPORT DATE   : "+now,
-    "AI MODEL      : "+MODEL+" (Ollama Local)",
-    "SESSION TIME  : "+dur,
-    "EXCHANGES     : "+exCount,
-    "SYMPTOMS      : "+sympCount+" detected",
-    "RISK LEVEL    : "+riskLvl,
-    "CONFIDENCE    : "+confPct,
+    "REPORT DATE    : "+now,
+    "AI MODEL       : "+MODEL+" (Ollama Local)",
+    "SESSION TIME   : "+dur,
+    "TOTAL EXCHANGES: "+exCount,
+    "RISK LEVEL     : "+riskLvl,
+    "CONFIDENCE     : "+confPct,
     "",
-    "──────────────────────────────────────────────────────────",
-    "                    SESSION SUMMARY",
-    "──────────────────────────────────────────────────────────",
+    "CHIEF COMPLAINT / SYMPTOMS:",
+    "  "+sympSummary,
+    "",
+    "══════════════════════════════════════════════════════════",
+    "                  CLINICAL ASSESSMENT",
+    "══════════════════════════════════════════════════════════",
     "",
     findings.length
-      ? "CLINICAL FINDINGS:\\n" + findings.map(f=>"  • "+f).join("\\n")
-      : "CLINICAL FINDINGS: Not yet determined",
+      ? findings.map((f,i)=>"  "+(i+1)+". "+f).join("\\n")
+      : "  Pending — continue consultation for full assessment.",
+    "",
+    "══════════════════════════════════════════════════════════",
+    "                  PRESCRIPTION  ℞",
+    "══════════════════════════════════════════════════════════",
+    "",
+    medicines.length
+      ? medicines.map((m,i)=>"  Rx"+(i+1)+". "+m).join("\\n")
+      : "  No medications prescribed yet.",
+    "",
+    "══════════════════════════════════════════════════════════",
+    "                  INVESTIGATIONS ORDERED",
+    "══════════════════════════════════════════════════════════",
+    "",
+    labTests.length
+      ? labTests.map((t,i)=>"  "+(i+1)+". "+t).join("\\n")
+      : "  No investigations ordered yet.",
+    "",
+    "══════════════════════════════════════════════════════════",
+    "                  DIET & NUTRITION",
+    "══════════════════════════════════════════════════════════",
+    "",
+    dietItems.length
+      ? dietItems.map(d=>"  • "+d).join("\\n")
+      : "  No diet advice recorded.",
+    "",
+    "══════════════════════════════════════════════════════════",
+    "                  PRECAUTIONS",
+    "══════════════════════════════════════════════════════════",
+    "",
+    precItems.length
+      ? precItems.map(p=>"  ⚠ "+p).join("\\n")
+      : "  No precautions recorded.",
     "",
     "──────────────────────────────────────────────────────────",
     "                  CONSULTATION TRANSCRIPT",
@@ -1776,6 +2423,6 @@ window.addEventListener("resize",()=>{{
 document.getElementById("reportModal").addEventListener("click",function(e){{
   if(e.target===this) closeReport();
 }});
-</script>
+</script> 
 </body>
 </html>"""

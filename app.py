@@ -53,6 +53,7 @@ import joblib
 from about_us import render_about_us
 from ai_voice_doctor import render_ai_doctor_tab
 from medical_image_analyzer import render_medical_image_analyzer
+from agentic_medical_chatbot import render_agentic_chatbot
 os.makedirs("data", exist_ok=True)
 
 # Helper function to convert image to base64
@@ -1001,51 +1002,222 @@ if st.session_state["sidebar_selected_tab"] == 2:
     render_visualizations(training, st.session_state.get("history", []), DB_PATH)
 
 ## ----------- REPORTS SECTION -----------
+## ----------- REPORTS SECTION -----------
 if st.session_state["sidebar_selected_tab"] == 3:
-    st.header("Reports & History")
-    st.subheader("Session History")
-    if "history" in st.session_state and st.session_state.history:
-        hist_df = pd.DataFrame(st.session_state.history)
-        st.dataframe(hist_df[["timestamp","disease","confidence"]])
-        if st.button("Export all history as JSON"):
-            out = json.dumps(st.session_state.history, indent=2).encode("utf-8")
-            st.download_button("⬇️ Download history.json", data=out, file_name="history.json", mime="application/json")
+    st.header("📁 My Reports")
+    current_user = st.session_state.get("user")
+
+    from database import get_predictions, get_user
+    db_records = get_predictions(user_id=current_user, limit=10000)
+
+    # Fetch user profile to add email/phone
+    user_profile = get_user(current_user)
+
+    if user_profile:
+        def val(key):
+            v = user_profile.get(key)
+            return v if v and str(v).strip().lower() not in ["none","null",""] else "—"
+
+        role_colors = {
+            "admin": "#ef4444", "doctor": "#3b82f6",
+            "nurse": "#10b981", "patient": "#8b5cf6", "user": "#6b7280"
+        }
+        role = val("role")
+        role_color = role_colors.get(role, "#6b7280")
+
+        st.markdown(f"""
+        <div style='background:linear-gradient(135deg,#1e293b,#334155);
+        padding:1.4em 1.8em;border-radius:16px;margin-bottom:1.5em;
+        border-left:5px solid #3b82f6;display:flex;flex-wrap:wrap;gap:14px;
+        align-items:center;'>
+            <span style='color:#e2e8f0;font-weight:700;font-size:1.1rem;'>
+                👤 {val("full_name")}
+            </span>
+            <span style='color:#94a3b8;'>@{val("username")}</span>
+            <span style='background:{role_color}22;color:{role_color};
+            border:1px solid {role_color}55;border-radius:20px;
+            padding:2px 12px;font-size:0.82rem;font-weight:700;'>
+                {role.upper()}
+            </span>
+            <span style='color:#94a3b8;'>📧 {val("email")}</span>
+            <span style='color:#94a3b8;'>📞 {val("phone")}</span>
+            <span style='color:#94a3b8;'>🩸 {val("blood_group")}</span>
+            <span style='color:#94a3b8;'>⚧ {val("gender")}</span>
+            <span style='color:#94a3b8;'>🏥 {val("department")}</span>
+        </div>
+        """, unsafe_allow_html=True)
+
+    if db_records:
+        st.success(f"✅ Found {len(db_records)} saved predictions")
+        db_df = pd.DataFrame(db_records)
+
+        db_df["confidence"] = db_df["confidence"].apply(
+            lambda x: f"{float(x)*100:.1f}%" if x else ""
+        )
+
+        # ── Always use the logged-in user's real full_name for patient_name ──
+        # auth.py stores full_name as "user_name" in session_state
+        _login_full_name = (
+            st.session_state.get("user_name")          # set by auth._set_session()
+            or (user_profile.get("full_name") if user_profile else None)
+            or st.session_state.get("user")
+            or "—"
+        )
+        # Replace ANY value that is blank / None / null / Anonymous / a raw username
+        # with the proper full name from the login session
+        _BAD_VALUES = {"", "none", "null", "anonymous", "—"}
+        db_df["patient_name"] = _login_full_name   # overwrite every row unconditionally
+
+        # ── patient_age / patient_gender / session_token: show dash if missing ──
+        for _col in ("patient_age", "patient_gender", "session_token"):
+            if _col in db_df.columns:
+                db_df[_col] = db_df[_col].apply(
+                    lambda x: x if x and str(x).strip().lower() not in ("none", "null", "") else "—"
+                )
+
+        # Fix model_used: replace blank/RandomForest default with proper label
+        db_df["model_used"] = db_df["model_used"].apply(
+            lambda x: x if x and str(x).strip().lower() not in ["", "none", "null", "randomforest"] else "Ensemble (RF + NB + KNN + XGB + LR + DT)"
+        )
+
+        display_cols = [c for c in [
+            "timestamp",
+            "user_id",
+            "patient_name",
+            "patient_age",
+            "patient_gender",
+            "prognosis",
+            "confidence",
+            "risk_level",
+            "symptom_count",
+            "model_used",
+            "notes",
+            "doctor_reviewed",
+            "doctor_notes"
+        ] if c in db_df.columns]
+
+        st.dataframe(db_df[display_cols], use_container_width=True, hide_index=True)
+
+        if st.button("⬇️ Export My Reports as JSON"):
+            out = json.dumps(db_records, indent=2, default=str).encode("utf-8")
+            st.download_button(
+                "Download JSON",
+                data=out,
+                file_name="my_reports.json",
+                mime="application/json"
+            )
     else:
-        st.caption("No predictions in this session yet.")
+        st.info("No saved predictions found. Run a symptom check and save it first.")
+
+    if "history" in st.session_state and st.session_state["history"]:
+        st.markdown("---")
+        st.subheader("📋 This Session")
+        hist_df = pd.DataFrame(st.session_state["history"])
+        st.dataframe(
+            hist_df[["timestamp","disease","confidence"]],
+            use_container_width=True
+        )
 
 ## ----------- AI ASSISTANT SECTION -----------
 if st.session_state["sidebar_selected_tab"] == 4:
-    st.header("💬 AI Medical Assistant (Gemini)")
-    st.write("Ask any question about diseases, symptoms, diet, medications, or health tips (educational only).")
-    user_question = st.text_input("Type your question here:", key="ai_user_question_input_final")
-    context_options = ["General medical education", "Disease symptoms", "Diet & lifestyle", "Medications (educational only)"]
-    context_choice = st.selectbox("Select context (helps AI focus)", context_options, index=0, key="ai_context_choice_selectbox_secondary")
-    if st.button("Get AI Answer", key="ai_assistant_button_final"):
-        if not user_question.strip():
-            st.warning("Please enter a question.")
-        else:
-            try:
-                ai_answer = generate_gemini_reply(user_question)
-                st.markdown(f"**AI Answer:** {ai_answer}")
-                st.markdown("**Tips:**")
-                st.markdown("- Educational only, not a medical diagnosis.")
-                st.markdown("- Consult a qualified professional for real health concerns.")
-                if "ai_history" not in st.session_state:
-                    st.session_state.ai_history = []
-                st.session_state.ai_history.append({"question": user_question, "answer": ai_answer})
-                if st.session_state.ai_history:
-                    st.markdown("### Recent AI interactions")
-                    for i, qa in enumerate(reversed(st.session_state.ai_history[-5:])):
-                        st.markdown(f"**Q{i+1}:** {qa['question']}")
-                        st.markdown(f"**A{i+1}:** {qa['answer']}")
-                        st.markdown("---")
-            except Exception as e:
-                st.error(f"Error fetching AI answer: {e}")
 
-## ----------- ALL USERS HISTORY SECTION -----------
-if st.session_state["sidebar_selected_tab"] == 5:
-    st.header("📜 All Users History")
-    st.info("All Users History feature coming soon or restricted to admins.")
+    st.markdown("""
+    <style>
+
+    .ai-selector-title{
+        font-size:1.1rem;
+        font-weight:700;
+        color:#ffffff;
+        margin-bottom:10px;
+    }
+
+    /* Make 'Choose Your AI Assistant' label bright */
+    label[data-testid="stWidgetLabel"] p,
+    label[data-testid="stWidgetLabel"] span {
+        color: #f8fafc !important;
+        font-weight: 800 !important;
+        font-size: 1.15rem !important;
+        opacity: 1 !important;
+    }
+
+    div[role="radiogroup"]{
+        background:linear-gradient(135deg,#0f172a,#1e293b);
+        padding:18px;
+        border-radius:18px;
+        border:1px solid rgba(59,130,246,0.4);
+        box-shadow:
+            0 0 20px rgba(59,130,246,0.25),
+            inset 0 0 15px rgba(147,51,234,0.15);
+        margin-bottom:20px;
+    }
+
+    div[role="radiogroup"] label{
+        background:linear-gradient(135deg,#2563eb,#9333ea);
+        border-radius:14px;
+        padding:12px 24px !important;
+        margin-right:12px !important;
+        color:white !important;
+        font-weight:700 !important;
+        transition:all .3s ease;
+    }
+
+    div[role="radiogroup"] label:hover{
+        transform:translateY(-3px);
+        box-shadow:0 0 20px rgba(168,85,247,0.8);
+    }
+
+    div[role="radiogroup"] p{
+        color:white !important;
+        font-weight:700 !important;
+        font-size:17px !important;
+    }
+
+    </style>
+    """, unsafe_allow_html=True)
+
+    st.markdown(
+        """
+        <h1 style='
+        text-align:center;
+        font-size:3rem;
+        font-weight:900;
+        background:linear-gradient(90deg,#38bdf8,#8b5cf6,#ec4899);
+        -webkit-background-clip:text;
+        -webkit-text-fill-color:transparent;
+        margin-bottom:20px;'>
+        💬 AI Medical Assistant Center
+        </h1>
+        """,
+        unsafe_allow_html=True
+    )
+
+    ai_mode = st.radio(
+        "✨ Choose Your AI Assistant",
+        [
+            "🧠 Gemini AI",
+            "🤖 Agentic MediBot"
+        ],
+        horizontal=True,
+        key="ai_mode_selector"
+    )
+
+    if ai_mode == "🤖 Agentic MediBot":
+        render_agentic_chatbot()
+    elif ai_mode == "🧠 Gemini AI":
+        st.subheader("🤖 Gemini Medical Assistant")
+        st.write("Ask any question about diseases, symptoms, diet, medications, or health tips (educational only).")
+        user_question = st.text_input("Type your question here:", key="ai_user_question_input_final")
+        context_options = ["General medical education", "Disease symptoms", "Diet & lifestyle", "Medications (educational only)"]
+        context_choice = st.selectbox("Select context (helps AI focus)", context_options, index=0, key="ai_context_choice_selectbox_secondary")
+        if st.button("Get AI Answer", key="ai_assistant_button_final"):
+            if not user_question.strip():
+                st.warning("Please enter a question.")
+            else:
+                try:
+                    ai_answer = generate_gemini_reply(user_question)
+                    st.markdown(f"**AI Answer:** {ai_answer}")
+                except Exception as e:
+                    st.error(f"Error fetching AI answer: {e}")
 
 ## ----------- ABOUT US SECTION -----------
 if st.session_state["sidebar_selected_tab"] == 6:
@@ -1053,7 +1225,7 @@ if st.session_state["sidebar_selected_tab"] == 6:
 
 # Footer
 st.markdown("---")
-st.write("Built with ❤️ — enhance further by adding authentication, deployment, and more datasets.")
+
 
 if "history" in st.session_state and st.session_state.history:
     current_len = len(st.session_state.history)
@@ -1063,12 +1235,20 @@ if "history" in st.session_state and st.session_state.history:
             from database import save_prediction
             last_entry = st.session_state.history[-1]
             save_prediction(
-                user_id=st.session_state.get("user", "anon"),
+                user_id=st.session_state.get("user"),
                 symptoms=last_entry.get("symptoms", {}),
                 prognosis=last_entry.get("disease", ""),
                 confidence=float(last_entry.get("confidence", 0.0)),
                 all_results=[],
-                patient_name=str(last_entry.get("patient", "")),
+                patient_name=(
+                (last_entry.get("patient") if last_entry.get("patient") and str(last_entry.get("patient")).strip().lower() not in ("anonymous", "", "none") else None)
+                or st.session_state.get("user_name")
+                or st.session_state.get("user", "")
+                ),
+                patient_age=last_entry.get("patient_age"),
+                patient_gender=last_entry.get("patient_gender"),
+                session_token=st.session_state.get("auth_token"),
+                model_used=last_entry.get("model_used", "Ensemble (RF + NB + KNN + XGB + LR + DT)"),
             )
         except Exception:
             pass
@@ -1087,9 +1267,9 @@ if st.session_state["sidebar_selected_tab"] == 5:
         days = st.number_input("Last N days (0 = all)", min_value=0, max_value=3650, value=0, key="all_users_filter_days")
 
     predictions = get_predictions(
-        limit=10000,
-        disease_filter=disease_f.strip() or None,
-        days=int(days) if days and days > 0 else None,
+    limit=10000,
+    disease_filter=disease_f.strip() or None,
+    days=int(days) if days and days > 0 else None,
     )
     if user_f:
         user_filter = user_f.strip().lower()
@@ -1100,17 +1280,61 @@ if st.session_state["sidebar_selected_tab"] == 5:
     df_db_hist = pd.DataFrame(predictions)
 
     if not df_db_hist.empty:
+        for col in df_db_hist.columns:
+            df_db_hist[col] = df_db_hist[col].apply(
+                lambda x: str(x) if not isinstance(x, (str, int, float, bool, type(None))) else x
+            )
+        if "all_results" in df_db_hist.columns:
+            df_db_hist["all_results"] = df_db_hist["all_results"].apply(
+                lambda x: str(x) if x is not None else ""
+            )
+
+        # Fix model_used: replace blank/RandomForest default with proper label
+        if "model_used" in df_db_hist.columns:
+            df_db_hist["model_used"] = df_db_hist["model_used"].apply(
+                lambda x: x if x and str(x).strip().lower() not in ["", "none", "null", "randomforest"] else "Ensemble (RF + NB + KNN + XGB + LR + DT)"
+            )
+
+        # ── JOIN phone, email & full_name from users table ───────────────
+        # ── JOIN phone, email & full_name from users table ───────────────
+        from database import get_all_users
+        users_list = get_all_users()
+        users_df = pd.DataFrame(users_list)[["username", "full_name", "email", "phone"]].rename(
+            columns={"username": "user_id", "email": "user_email", "phone": "user_phone"}
+        )
+        df_db_hist = df_db_hist.merge(users_df, on="user_id", how="left")
+
+        # Fix patient_name: replace blank/None/Anonymous with the real full_name from users table
+        _BAD = {"", "none", "null", "anonymous"}
+        if "patient_name" in df_db_hist.columns and "full_name" in df_db_hist.columns:
+            df_db_hist["patient_name"] = df_db_hist.apply(
+                lambda r: r["full_name"]
+                if str(r.get("patient_name", "")).strip().lower() in _BAD or not r.get("patient_name")
+                else r["patient_name"],
+                axis=1
+            )
+            df_db_hist.drop(columns=["full_name"], inplace=True)  # don't show as separate column       
+
+        # Move email & phone right after user_id for visibility
+        cols = df_db_hist.columns.tolist()
+        for col_name in ["user_phone", "user_email"]:
+            if col_name in cols:
+                cols.remove(col_name)
+                uid_pos = cols.index("user_id") + 1
+                cols.insert(uid_pos, col_name)
+        df_db_hist = df_db_hist[cols]
+        # ─────────────────────────────────────────────────────────────────
+
         st.dataframe(df_db_hist)
         csv_bytes = df_db_hist.to_csv(index=False).encode("utf-8")
-        st.download_button("⬇️ Download CSV of all history", data=csv_bytes, file_name="all_history.csv", mime="text/csv")
+        st.download_button("⬇️ Download CSV", data=csv_bytes, file_name="all_history.csv", mime="text/csv")
     else:
-        st.caption("No predictions stored yet or filters removed all rows.")
-
+            st.caption("No predictions stored yet or filters removed all rows.") 
 ## ----------- SYMPTOM INPUT SECTION -----------
 from symptom_input import render_symptom_input
 
 # Ensure user_id and sel_row are defined for symptom_input module
-user_id = st.session_state.get("user_email", "guest")
+user_id = st.session_state.get("user")
 sel_row = None
 
 if st.session_state["sidebar_selected_tab"] == 7:
@@ -1130,24 +1354,243 @@ if st.session_state["sidebar_selected_tab"] == 10:
 if st.session_state["sidebar_selected_tab"] == 11:
     from auth import render_admin_panel
     render_admin_panel()
-# ----------- OPTIONAL WELCOME HEADER (after login, e.g., near Dashboard or always after auth) -----------
-st.markdown(f"""
-<div style="
-    background: linear-gradient(135deg,#0f172a,#1e293b);
-    padding: 28px;
-    border-radius: 18px;
-    margin-bottom: 25px;
-    box-shadow: 0 20px 40px rgba(0,0,0,0.5);
-">
-    <h2 style="margin:0;color:#10B981">
-        👋 Welcome, {st.session_state.get("user_name","User")}
-         — {st.session_state.get("role","").title()}
-    </h2>
-    <p style="margin-top:8px;opacity:0.85">
-        You are successfully logged in to MediAI
-    </p>
+# ----------- BEAUTIFUL WELCOME HEADER -----------
+import streamlit.components.v1 as _components
+
+_hour = datetime.now().hour
+_greeting = "Good Morning" if _hour < 12 else "Good Afternoon" if _hour < 17 else "Good Evening"
+_role = st.session_state.get("role", "user").title()
+_user_name = st.session_state.get("user_name", "User")
+_role_icons = {"Admin": "🛡️", "Doctor": "👨‍⚕️", "Nurse": "👩‍⚕️", "Patient": "🧑", "User": "👤"}
+_role_icon = _role_icons.get(_role, "👤")
+_role_colors = {
+    "Admin":   ("#ef4444", "rgba(239,68,68,0.15)",   "rgba(239,68,68,0.35)"),
+    "Doctor":  ("#3b82f6", "rgba(59,130,246,0.15)",  "rgba(59,130,246,0.35)"),
+    "Nurse":   ("#10b981", "rgba(16,185,129,0.15)",  "rgba(16,185,129,0.35)"),
+    "Patient": ("#8b5cf6", "rgba(139,92,246,0.15)",  "rgba(139,92,246,0.35)"),
+    "User":    ("#64748b", "rgba(100,116,139,0.15)", "rgba(100,116,139,0.35)"),
+}
+_rc, _rbg, _rborder = _role_colors.get(_role, ("#10b981", "rgba(16,185,129,0.15)", "rgba(16,185,129,0.35)"))
+_time_str = datetime.now().strftime("%I:%M %p")
+
+_welcome_html = f"""
+<!DOCTYPE html>
+<html>
+<head>
+<style>
+  * {{ margin: 0; padding: 0; box-sizing: border-box; }}
+  body {{ background: transparent; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }}
+
+  @keyframes slideIn {{
+    from {{ opacity: 0; transform: translateY(-16px); }}
+    to   {{ opacity: 1; transform: translateY(0); }}
+  }}
+  @keyframes shimmer {{
+    0%   {{ left: -60%; }}
+    100% {{ left: 130%; }}
+  }}
+  @keyframes dotPulse {{
+    0%, 100% {{ box-shadow: 0 0 0 0 rgba(16,185,129,0.7); }}
+    50%       {{ box-shadow: 0 0 0 7px rgba(16,185,129,0); }}
+  }}
+  @keyframes gradientFlow {{
+    0%,100% {{ background-position: 0% 50%; }}
+    50%      {{ background-position: 100% 50%; }}
+  }}
+  @keyframes rotateBorder {{
+    from {{ transform: translate(-50%,-50%) rotate(0deg); }}
+    to   {{ transform: translate(-50%,-50%) rotate(360deg); }}
+  }}
+
+  .card {{
+    position: relative;
+    background: linear-gradient(120deg, #0b1120 0%, #131e35 45%, #1a2540 100%);
+    border-radius: 22px;
+    padding: 26px 32px;
+    overflow: hidden;
+    border: 1.5px solid rgba(59,130,246,0.2);
+    animation: slideIn 0.6s cubic-bezier(.22,1,.36,1) both;
+    display: flex;
+    align-items: center;
+    gap: 24px;
+  }}
+
+  .shimmer {{
+    position: absolute;
+    top: 0; left: -60%;
+    width: 45%; height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.05), transparent);
+    animation: shimmer 3.5s ease-in-out infinite;
+    transform: skewX(-12deg);
+    pointer-events: none;
+  }}
+
+  .orb {{
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+  }}
+  .orb1 {{ right:-30px; top:-30px; width:150px; height:150px; background: radial-gradient(circle, rgba(59,130,246,0.14) 0%, transparent 70%); }}
+  .orb2 {{ right:70px; bottom:-35px; width:100px; height:100px; background: radial-gradient(circle, rgba(147,51,234,0.12) 0%, transparent 70%); }}
+  .orb3 {{ left:180px; top:-15px; width:80px; height:80px; background: radial-gradient(circle, rgba(16,185,129,0.09) 0%, transparent 70%); }}
+
+  .avatar-wrap {{
+    position: relative;
+    width: 72px; height: 72px;
+    flex-shrink: 0;
+    z-index: 2;
+  }}
+  .avatar-inner {{
+    width: 72px; height: 72px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #10B981, #3B82F6, #9333EA);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 2rem;
+    box-shadow: 0 0 0 4px rgba(16,185,129,0.18), 0 0 0 8px rgba(59,130,246,0.09), 0 8px 24px rgba(16,185,129,0.28);
+    position: relative; z-index: 2;
+  }}
+  .avatar-ring-track {{
+    position: absolute;
+    top: 50%; left: 50%;
+    width: 86px; height: 86px;
+    border-radius: 50%;
+    border: 2.5px solid transparent;
+    border-top-color: #10B981;
+    border-right-color: #3B82F6;
+    border-bottom-color: #9333EA;
+    border-left-color: #10B981;
+    animation: rotateBorder 3s linear infinite;
+    z-index: 1;
+  }}
+
+  .body {{
+    flex: 1;
+    min-width: 0;
+    position: relative;
+    z-index: 2;
+  }}
+  .greeting {{
+    font-size: 0.72rem;
+    color: #64748b;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    margin-bottom: 5px;
+  }}
+  .name {{
+    font-size: 1.85rem;
+    font-weight: 900;
+    background: linear-gradient(90deg, #10B981, #3B82F6, #9333EA, #10B981);
+    background-size: 300% auto;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1.1;
+    margin-bottom: 10px;
+    animation: gradientFlow 4s ease infinite;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }}
+  .meta {{
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }}
+  .badge {{
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: {_rbg};
+    color: {_rc};
+    border: 1px solid {_rborder};
+    border-radius: 20px;
+    padding: 4px 13px;
+    font-size: 0.73rem;
+    font-weight: 800;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+  }}
+  .status {{
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: #64748b;
+    font-size: 0.78rem;
+    font-weight: 500;
+  }}
+  .dot {{
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: #10B981;
+    display: inline-block;
+    animation: dotPulse 2s ease-in-out infinite;
+    flex-shrink: 0;
+  }}
+
+  .right {{
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+    position: relative;
+    z-index: 2;
+    flex-shrink: 0;
+  }}
+  .chip {{
+    border-radius: 11px;
+    padding: 5px 13px;
+    font-size: 0.73rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+  }}
+  .chip-time {{
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.1);
+    color: #94a3b8;
+  }}
+  .chip-brand {{
+    background: linear-gradient(90deg, rgba(16,185,129,0.12), rgba(59,130,246,0.12));
+    border: 1px solid rgba(16,185,129,0.25);
+    color: #10B981;
+  }}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="shimmer"></div>
+  <div class="orb orb1"></div>
+  <div class="orb orb2"></div>
+  <div class="orb orb3"></div>
+
+  <div class="avatar-wrap">
+    <div class="avatar-ring-track"></div>
+    <div class="avatar-inner">{_role_icon}</div>
+  </div>
+
+  <div class="body">
+    <div class="greeting">✦ &nbsp;{_greeting}</div>
+    <div class="name">👋 &nbsp;{_user_name}</div>
+    <div class="meta">
+      <span class="badge">⬡ &nbsp;{_role}</span>
+      <span class="status">
+        <span class="dot"></span>
+        Active session &nbsp;·&nbsp; MediAI Platform
+      </span>
+    </div>
+  </div>
+
+  <div class="right">
+    <div class="chip chip-time">🕐 &nbsp;{_time_str}</div>
+    <div class="chip chip-brand">🩺 &nbsp;MediAI</div>
+  </div>
 </div>
-""", unsafe_allow_html=True)
+</body>
+</html>
+"""
+
+_components.html(_welcome_html, height=130)
 
 # ----------- OPTIONAL LOGOUT BUTTON (sidebar, recommended place) -----------
 st.sidebar.markdown("---")

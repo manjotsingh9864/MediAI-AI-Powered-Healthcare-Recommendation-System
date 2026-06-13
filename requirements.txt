@@ -22,3 +22,13 @@ folium
 streamlit-folium
 reportlab
 ollama
+pypdf
+PyPDF2
+psutil
+streamlit-extras
+altair
+watchdog
+cryptography
+packaging
+typing-extensions
+shelve-secure

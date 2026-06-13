@@ -20,7 +20,9 @@ OLLAMA_GENERATE = f"{OLLAMA_BASE}/api/generate"
 OLLAMA_TAGS     = f"{OLLAMA_BASE}/api/tags"
 
 DEFAULT_MODELS = [
-    "llama3.2", "llama3.1", "llama3", "llama2",
+    "llama3.1:8b",
+    "llama3.2-vision:11b", 
+    "llama3:latest",
     "mistral", "mistral-nemo", "gemma2", "phi3",
     "qwen2.5", "deepseek-r1", "medllama2", "meditron",
 ]
@@ -37,7 +39,7 @@ def check_ollama():
     try:
         r = requests.get(OLLAMA_TAGS, timeout=3)
         if r.status_code == 200:
-            names = [m["name"].split(":")[0] for m in r.json().get("models", [])]
+            names = [m["name"] for m in r.json().get("models", [])]
             return True, names
     except Exception:
         pass
@@ -377,7 +379,7 @@ New biomarkers for earlier diagnosis, better prognosis, or treatment response.
 ## 📅 What's Coming in 5 Years
 Most promising near-term advances that patients should know about.
 
-Be specific about real ongoing research (as of 2024).""", MEDICAL_SYSTEM, model)
+Be specific about real ongoing research (as of 2026).""", MEDICAL_SYSTEM, model)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -785,6 +787,17 @@ header[data-testid="stHeader"] { background: transparent !important; }
 .split-l { color: var(--neon) !important; font-family: var(--fd); font-weight: 900; font-style: italic; }
 .split-r { color: var(--coral) !important; font-family: var(--fd); font-weight: 900; font-style: italic; }
 
+.stMarkdown p { color: var(--text) !important; }
+/* Make disease selector labels brighter */
+label[data-testid="stWidgetLabel"] p,
+label[data-testid="stWidgetLabel"] span,
+.stMultiSelect label,
+.stSelectbox label {
+  color: #dde4f5 !important;
+  opacity: 1 !important;
+  font-weight: 700 !important;
+}
+
 @media(max-width:768px){.st-grid{grid-template-columns:repeat(2,1fr);}.din-hero{padding:36px 20px;}}
 </style>""", unsafe_allow_html=True)
 
@@ -1035,10 +1048,14 @@ def render_disease_explorer(description=None, precautions=None, medications=None
     </div>""", unsafe_allow_html=True)
 
     # Visible disease selector in main page (prevents sidebar-only selection issues)
-    st.markdown('### 🔍 Select Disease(s)')
+    st.markdown("""
+<h3 style='color:#dde4f5;font-weight:800;margin-bottom:10px;'>
+🔍 Select Disease(s)
+</h3>
+""", unsafe_allow_html=True)
 
     selected = st.multiselect(
-        'Choose 1 disease for analysis or 2 for comparison',
+        '🔍 Choose 1 disease for analysis or 2 for comparison',
         options=disease_list,
         default=selected,
         key='main_disease_selector'

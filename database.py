@@ -792,19 +792,22 @@ def save_prediction(
     patient_gender: str = "",
     risk_level: str = "",
     model_used: str = "RandomForest",
-    notes: str = ""
+    notes: str = "",
+    session_token: str = ""
 ) -> int:
     """Save a disease prediction. Returns new record ID."""
     with get_conn() as conn:
         c = conn.cursor()
+        # AFTER:
         c.execute("""
             INSERT INTO predictions
-              (user_id, patient_name, patient_age, patient_gender,
-               symptoms, symptom_count, prognosis, confidence,
-               risk_level, all_results, model_used, notes)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+            (user_id, session_token, patient_name, patient_age, patient_gender,
+            symptoms, symptom_count, prognosis, confidence,
+            risk_level, all_results, model_used, notes)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
         """, (
             user_id,
+            session_token or "",          # ← ADD THIS
             patient_name or "",
             patient_age,
             patient_gender or "",

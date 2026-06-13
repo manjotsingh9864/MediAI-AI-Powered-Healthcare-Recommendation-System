@@ -719,7 +719,7 @@ def osm_reverse(lat: float, lon: float) -> str:
     except Exception:
         return f"{lat:.4f}, {lon:.4f}"
 
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=1800)
 def fetch_osm_facilities(lat: float, lon: float, radius_m: int = 15000) -> List[Dict]:
     queries = [
         f"""[out:json][timeout:60];
@@ -752,7 +752,7 @@ out center tags;""",
         data = None
         for server in OVERPASS_SERVERS:
             try:
-                r = requests.post(server, data={"data": query}, timeout=50,
+                r = requests.post(server, data={"data": query}, timeout=15,
                                   headers={"User-Agent": "MediFindPro/7.0"})
                 if r.status_code == 200:
                     data = r.json()
